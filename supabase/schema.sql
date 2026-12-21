@@ -150,3 +150,44 @@ $$;
 grant execute on function public.reset_demo() to anon, authenticated;
 
 select public.reset_demo();
+
+-- 5. 담당자 변경·재배정: 고객사 담당자만 바꾸고 기록은 그대로 (PRD F5) ----------
+-- 고객사 담당 변경과 인수인계 기록 추가가 한 번에 일어나서, 실패하면 아무것도 바뀌지 않습니다.
+create or replace function public.transfer_companies(
+  p_company_ids bigint[],
+  p_from_staff_id bigint,
+  p_to_staff_id bigint
+) returns int
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_count int;
+begin
+  if p_from_staff_id = p_to_staff_id then
+    raise exception 'same_staff';
+  end if;
+  if coalesce(array_length(p_company_ids, 1), 0) = 0 then
+    raise exception 'no_companies';
+  end if;
+
+  update public.companies
+     set previous_owner_id = owner_id,
+         owner_id = p_to_staff_id,
+         is_new_handover = true
+   where id = any (p_company_ids)
+     and owner_id = p_from_staff_id;
+  get diagnostics v_count = row_count;
+
+  if v_count = 0 then
+    raise exception 'no_companies';
+  end if;
+
+  insert into public.handovers (from_staff_id, to_staff_id, company_count)
+  values (p_from_staff_id, p_to_staff_id, v_count);
+
+  return v_count;
+end;
+$$;
+grant execute on function public.transfer_companies(bigint[], bigint, bigint) to anon, authenticated;

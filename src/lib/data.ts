@@ -108,3 +108,35 @@ export async function addActivity(input: {
   });
   if (error) throw error;
 }
+
+export type Handover = { id: number; fromStaffId: number; toStaffId: number; companyCount: number; createdAt: string };
+
+export async function fetchHandovers(): Promise<Handover[]> {
+  if (isOffline) return [];
+  const { data, error } = await db()
+    .from("handovers")
+    .select("id, from_staff_id, to_staff_id, company_count, created_at")
+    .order("created_at", { ascending: false })
+    .limit(5);
+  if (error) throw error;
+  return (data as { id: number; from_staff_id: number; to_staff_id: number; company_count: number; created_at: string }[]).map(
+    (r) => ({ id: r.id, fromStaffId: r.from_staff_id, toStaffId: r.to_staff_id, companyCount: r.company_count, createdAt: r.created_at }),
+  );
+}
+
+// 담당자 변경·재배정: 고른 고객사의 담당자를 바꾸고 인수인계 기록을 남김 (DB 함수 transfer_companies)
+export async function transferCompanies(companyIds: number[], fromStaffId: number, toStaffId: number): Promise<number> {
+  const { data, error } = await db().rpc("transfer_companies", {
+    p_company_ids: companyIds,
+    p_from_staff_id: fromStaffId,
+    p_to_staff_id: toStaffId,
+  });
+  if (error) throw error;
+  return data as number;
+}
+
+// 시연 데이터 초기화 (DB 함수 reset_demo)
+export async function resetDemo(): Promise<void> {
+  const { error } = await db().rpc("reset_demo");
+  if (error) throw error;
+}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import ResetButton from "@/components/ResetButton";
 
 // 화면 ⑤ 소개 (문제와 근거) — 발표 첫 30초에 사용
 const FACTS = [
@@ -59,9 +60,7 @@ export default function AboutPage() {
       </div>
 
       <p className="mt-10 text-center">
-        <button disabled className="text-xs text-slate-300">
-          시연 데이터 초기화 (4단계에서 연결)
-        </button>
+        <ResetButton />
       </p>
     </div>
   );
