@@ -22,6 +22,8 @@ export default function MyCompaniesPage() {
   const [query, setQuery] = useState("");
   const [signal, setSignal] = useState<Signal | null>(null);
   const [stage, setStage] = useState<Stage | "">("");
+  // N5 이번 주 할 일: 7일 안에 마감이거나 지난 것
+  const [week, setWeek] = useState(false);
 
   if (me.error) return <ErrorBox message={me.error} onRetry={me.retry} />;
   if (!user || loading) return <Loading />;
@@ -37,14 +39,19 @@ export default function MyCompaniesPage() {
         b.daysAgo - a.daysAgo,
     );
   const count = (s: Signal) => mine.filter((c) => signalOf(c.daysAgo) === s).length;
+  const inWeek = (c: (typeof mine)[number]) => c.nextAction !== "" && c.dueDaysLeft !== null && c.dueDaysLeft <= 7;
+  const weekCount = mine.filter(inWeek).length;
   const q = query.trim().toLowerCase();
   const shown = mine.filter(
     (c) =>
       (!q || `${c.name} ${c.product} ${c.stage} ${t.stage(c.stage)} ${c.nextAction} ${c.caution}`.toLowerCase().includes(q)) &&
       (!signal || signalOf(c.daysAgo) === signal) &&
-      (!stage || c.stage === stage),
+      (!stage || c.stage === stage) &&
+      (!week || inWeek(c)),
   );
-  const filtering = q !== "" || signal !== null || stage !== "";
+  // 이번 주 할 일만 볼 때는 마감이 가까운 순서로
+  if (week) shown.sort((a, b) => (a.dueDaysLeft ?? 0) - (b.dueDaysLeft ?? 0));
+  const filtering = q !== "" || signal !== null || stage !== "" || week;
 
   return (
     <div>
@@ -62,6 +69,16 @@ export default function MyCompaniesPage() {
               className="w-full rounded-lg border border-navy-100 bg-white px-3 py-2 text-base focus:border-navy-600 focus:outline-none sm:text-sm"
             />
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => setWeek(!week)}
+                aria-pressed={week}
+                title={t("my_weekHint")}
+                className={`rounded-full border px-3 py-1 text-sm ${
+                  week ? "border-navy-700 bg-navy-700 text-white" : "border-navy-100 bg-white text-slate-700"
+                }`}
+              >
+                📅 {t("my_week", { n: weekCount })}
+              </button>
               {(["red", "yellow", "green"] as const).map((s) => (
                 <button
                   key={s}
@@ -93,6 +110,7 @@ export default function MyCompaniesPage() {
                     setQuery("");
                     setSignal(null);
                     setStage("");
+                    setWeek(false);
                   }}
                   className="text-sm text-navy-600 underline-offset-2 hover:underline"
                 >

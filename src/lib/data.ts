@@ -16,6 +16,11 @@ type CompanyRow = {
   last_activity_at: string;
   is_new_handover: boolean;
   handed_over_at: string | null;
+  next_action_due: string | null;
+  buyer_contact: string;
+  cert_status: string;
+  contact_pref: string;
+  buyer_language: string;
 };
 
 type ActivityRow = {
@@ -25,6 +30,7 @@ type ActivityRow = {
   content: string;
   stage_after: Stage;
   next_action: string;
+  next_action_due: string | null;
   created_at: string;
 };
 
@@ -33,6 +39,13 @@ const HANDOVER_DAYS = 7; // N2: 넘겨받고 7일 안에 첫 기록
 // 휴대폰·노트북 시계가 서버보다 조금 늦어도 "20일 전"이 "19일 전"으로 보이지 않게 1분 여유를 둡니다.
 const CLOCK_SLACK = 60_000;
 const daysSince = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime() + CLOCK_SLACK) / DAY);
+
+// 마감일(날짜만)까지 남은 일수. 이 기기의 '오늘' 기준이라 시간대가 달라도 하루씩 밀리지 않습니다.
+export function daysUntil(date: string): number {
+  const [y, m, d] = date.split("-").map(Number);
+  const now = new Date();
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / DAY);
+}
 
 function toCompany(r: CompanyRow): Company {
   return {
@@ -49,6 +62,12 @@ function toCompany(r: CompanyRow): Company {
     handoverDaysLeft: r.handed_over_at
       ? HANDOVER_DAYS - daysSince(r.handed_over_at)
       : null,
+    nextActionDue: r.next_action_due,
+    dueDaysLeft: r.next_action_due ? daysUntil(r.next_action_due) : null,
+    buyerContact: r.buyer_contact ?? "",
+    certStatus: r.cert_status ?? "",
+    contactPref: r.contact_pref ?? "",
+    buyerLanguage: r.buyer_language ?? "",
   };
 }
 
@@ -60,6 +79,7 @@ function toActivity(r: ActivityRow): Activity {
     content: r.content,
     stageAfter: r.stage_after,
     nextAction: r.next_action,
+    nextActionDue: r.next_action_due,
     createdAt: r.created_at,
   };
 }
@@ -101,12 +121,34 @@ export async function fetchActivities(companyId: number, client: SupabaseClient 
 }
 
 // 기록 추가 + 고객사 단계·다음 할 일·마지막 기록일 갱신을 한 번에. 작성자는 로그인한 사람(서버가 정함)
-export async function addActivity(input: { companyId: number; content: string; stage: Stage; nextAction: string }): Promise<void> {
+export async function addActivity(input: {
+  companyId: number;
+  content: string;
+  stage: Stage;
+  nextAction: string;
+  due: string | null; // N5 마감일 (선택)
+}): Promise<void> {
   const { error } = await db().rpc("add_activity", {
     p_company_id: input.companyId,
     p_content: input.content,
     p_stage: input.stage,
     p_next_action: input.nextAction,
+    p_due: input.due,
+  });
+  if (error) throw error;
+}
+
+// 고객사 핵심 정보 고치기 (N6). 담당 직원 또는 팀 관리자만 (DB 함수가 확인)
+export async function updateCompanyInfo(
+  companyId: number,
+  info: { buyerContact: string; certStatus: string; contactPref: string; buyerLanguage: string },
+): Promise<void> {
+  const { error } = await db().rpc("update_company_info", {
+    p_company_id: companyId,
+    p_buyer_contact: info.buyerContact,
+    p_cert_status: info.certStatus,
+    p_contact_pref: info.contactPref,
+    p_buyer_language: info.buyerLanguage,
   });
   if (error) throw error;
 }

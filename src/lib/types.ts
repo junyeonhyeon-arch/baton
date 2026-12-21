@@ -24,6 +24,13 @@ export type Company = {
   daysAgo: number;
   isNewHandover: boolean;
   handoverDaysLeft: number | null; // 넘겨받은 뒤 첫 기록까지 남은 일수 (N2)
+  nextActionDue: string | null; // 다음 할 일 마감일 YYYY-MM-DD (N5)
+  dueDaysLeft: number | null; // 오늘 기준 마감까지 남은 일수, 지났으면 음수 (N5)
+  // 고객사 핵심 정보 (N6)
+  buyerContact: string;
+  certStatus: string;
+  contactPref: string;
+  buyerLanguage: string;
 };
 
 export type Activity = {
@@ -33,6 +40,7 @@ export type Activity = {
   content: string;
   stageAfter: Stage;
   nextAction: string;
+  nextActionDue: string | null;
   createdAt: string;
 };
 

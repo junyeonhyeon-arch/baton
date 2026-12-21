@@ -47,6 +47,15 @@ export function HandoverBadge({ company }: { company: Company }) {
   return null;
 }
 
+// 다음 할 일 마감 표시 (N5): 지났으면 빨강, 2일 안이면 주황, 그 밖에는 회색
+export function DueBadge({ daysLeft }: { daysLeft: number | null }) {
+  const t = useT();
+  if (daysLeft === null) return null;
+  const tone =
+    daysLeft < 0 ? "bg-rose-100 text-rose-800" : daysLeft <= 2 ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-600";
+  return <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{t.due(daysLeft)}</span>;
+}
+
 export function CompanyCard({ company }: { company: Company }) {
   const t = useT();
   return (
@@ -64,7 +73,10 @@ export function CompanyCard({ company }: { company: Company }) {
           <HandoverBadge company={company} />
         </div>
         <p className="mt-0.5 truncate text-xs text-slate-400">{company.product}</p>
-        <p className="mt-0.5 line-clamp-2 text-sm text-slate-600">{t.dir === "rtl" ? "←" : "→"} {company.nextAction || t("noNextAction")}</p>
+        <p className="mt-0.5 line-clamp-2 text-sm text-slate-600">
+          {t.dir === "rtl" ? "←" : "→"} {company.nextAction || t("noNextAction")}{" "}
+          <DueBadge daysLeft={company.nextAction ? company.dueDaysLeft : null} />
+        </p>
       </div>
       <span className="shrink-0 text-xs text-slate-400">{t.ago(company.daysAgo)}</span>
     </Link>

@@ -93,6 +93,11 @@ function makeT(lang: Lang) {
     ago: (days: number) => (days === 0 ? t("today") : t("daysAgo", { n: days })),
     date: (iso: string) => new Date(iso).toLocaleDateString(info.locale, { month: "short", day: "numeric" }),
     time: (iso: string) => new Date(iso).toLocaleTimeString(info.locale, { hour: "2-digit", minute: "2-digit" }),
+    // 날짜만 있는 값(YYYY-MM-DD, 마감일). 이 기기 시간대의 그날로 읽어 하루 밀리지 않게 합니다.
+    day: (ymd: string) => new Date(`${ymd}T00:00:00`).toLocaleDateString(info.locale, { month: "short", day: "numeric" }),
+    // 마감까지 남은 일수 → "마감까지 3일 / 오늘 마감 / 마감 2일 지남" (N5)
+    due: (daysLeft: number) =>
+      daysLeft > 0 ? t("due_left", { n: daysLeft }) : daysLeft === 0 ? t("due_today") : t("due_late", { n: -daysLeft }),
   });
 }
 

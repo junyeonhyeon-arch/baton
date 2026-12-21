@@ -64,8 +64,9 @@ export async function POST(request: Request) {
       .join("\n");
     const prompt = `고객사: ${company.name} (${company.product})
 현재 단계: ${company.stage}
-다음 할 일: ${company.nextAction || "없음"}
+다음 할 일: ${company.nextAction || "없음"}${company.nextAction && company.nextActionDue ? ` (마감 ${company.nextActionDue})` : ""}
 주의점: ${company.caution || "없음"}
+바이어 연락 창구: ${company.buyerContact || "없음"} / 인증: ${company.certStatus || "없음"} / 선호 연락: ${company.contactPref || "없음"} / 바이어 언어: ${company.buyerLanguage || "없음"}
 
 상담 기록 (오래된 순):
 ${timeline}

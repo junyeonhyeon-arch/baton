@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
-import { addActivity, fetchActivities, fetchCompany, fetchStaff } from "@/lib/data";
+import { useRef, useState } from "react";
+import { addActivity, fetchActivities, fetchCompany, fetchStaff, updateCompanyInfo } from "@/lib/data";
+import { buildNotice, type NoticeLang } from "@/lib/notice";
 import { useLoad } from "@/lib/useLoad";
 import { useMe } from "@/lib/me";
 import { supabase } from "@/lib/supabase";
 import { authMessage } from "@/lib/auth";
 import { STAGES, type Activity, type Company, type Stage } from "@/lib/types";
-import { ErrorBox, HandoverBadge, Loading, SignalDot, StageBadge } from "@/components/ui";
+import { DueBadge, ErrorBox, HandoverBadge, Loading, SignalDot, StageBadge } from "@/components/ui";
 import { useT } from "@/lib/i18n";
 
 // 화면 ③ 고객사 상세 본문 (클라이언트). useParams 때문에 page.tsx에서 Suspense로 감쌉니다.
@@ -76,10 +77,32 @@ export default function CompanyDetail() {
         </div>
         <dl className="mt-2 space-y-1.5 text-sm">
           <Row label={t("c_stage")} value={t.stage(company.stage)} />
-          <Row label={t("c_next")} value={company.nextAction || t("none")} />
+          <Row
+            label={t("c_next")}
+            value={
+              company.nextAction ? (
+                <>
+                  {company.nextAction} <DueBadge daysLeft={company.dueDaysLeft} />
+                </>
+              ) : (
+                t("none")
+              )
+            }
+          />
           <Row label={t("c_caution")} value={company.caution || t("none")} />
         </dl>
       </section>
+
+      <InfoCard key={`info-${company.id}-${activities.length}`} company={company} canEdit={company.ownerId === user.id || isManager} onSaved={reload} />
+
+      {company.previousOwnerId && (company.ownerId === user.id || isManager) && (
+        <NoticeCard
+          company={company}
+          teamName={user.teamName}
+          newOwner={nameOf(company.ownerId)}
+          prevOwner={nameOf(company.previousOwnerId)}
+        />
+      )}
 
       <AiSummary key={activities.length} companyId={company.id} activities={activities} nameOf={nameOf} />
 
@@ -110,7 +133,13 @@ export default function CompanyDetail() {
                   <StageBadge stage={a.stageAfter} />
                 </div>
                 <p className="mt-1 text-sm">{a.content}</p>
-                {a.nextAction && <p className="mt-1 text-xs text-navy-600">{t("c_nextLine", { v: a.nextAction })}</p>}
+                {a.nextAction && (
+                  <p className="mt-1 text-xs text-navy-600">
+                    {a.nextActionDue
+                      ? t("c_nextLineDue", { v: a.nextAction, date: t.day(a.nextActionDue) })
+                      : t("c_nextLine", { v: a.nextAction })}
+                  </p>
+                )}
               </li>
             ))}
           </ol>
@@ -120,7 +149,7 @@ export default function CompanyDetail() {
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex gap-2">
       <dt className="w-20 shrink-0 text-slate-500">{label}</dt>
@@ -135,6 +164,7 @@ function ActivityForm({ company, onSaved }: { company: Company; onSaved: () => v
   const [content, setContent] = useState("");
   const [stage, setStage] = useState<Stage>(company.stage);
   const [nextAction, setNextAction] = useState("");
+  const [due, setDue] = useState(""); // N5 마감일 (선택)
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -147,10 +177,11 @@ function ActivityForm({ company, onSaved }: { company: Company; onSaved: () => v
     setSaving(true);
     setMessage(null);
     try {
-      await addActivity({ companyId: company.id, content: content.trim(), stage, nextAction: nextAction.trim() });
+      await addActivity({ companyId: company.id, content: content.trim(), stage, nextAction: nextAction.trim(), due: due || null });
       setMessage({ ok: true, text: t("form_saved") });
       setContent("");
       setNextAction("");
+      setDue("");
       onSaved();
     } catch (err) {
       console.error(err);
@@ -200,6 +231,15 @@ function ActivityForm({ company, onSaved }: { company: Company; onSaved: () => v
           className="rounded-lg border border-navy-100 px-2 py-1.5 text-base sm:text-sm focus:border-navy-600 focus:outline-none"
         />
       </div>
+      <label className="mt-2 flex items-center gap-2 text-sm">
+        <span className="shrink-0 text-slate-500">{t("form_due")}</span>
+        <input
+          type="date"
+          value={due}
+          onChange={(e) => setDue(e.target.value)}
+          className="rounded-lg border border-navy-100 bg-white px-2 py-1.5 text-base sm:text-sm focus:border-navy-600 focus:outline-none"
+        />
+      </label>
       <button
         type="submit"
         disabled={saving}
@@ -209,6 +249,196 @@ function ActivityForm({ company, onSaved }: { company: Company; onSaved: () => v
       </button>
       {message && <p className={`mt-2 text-center text-sm ${message.ok ? "text-emerald-700" : "text-rose-700"}`}>{message.text}</p>}
     </form>
+  );
+}
+
+// N6 고객사 핵심 정보 칸: 같은 팀은 보고, 담당 직원·관리자만 고칩니다 (DB 함수가 다시 확인)
+const INFO_FIELDS = [
+  { key: "buyerContact", label: "info_buyer", ph: "info_buyerPh" },
+  { key: "certStatus", label: "info_cert", ph: "info_certPh" },
+  { key: "contactPref", label: "info_pref", ph: "info_prefPh" },
+  { key: "buyerLanguage", label: "info_lang", ph: "info_langPh" },
+] as const;
+type InfoKey = (typeof INFO_FIELDS)[number]["key"];
+
+function InfoCard({ company, canEdit, onSaved }: { company: Company; canEdit: boolean; onSaved: () => void }) {
+  const t = useT();
+  const initial = (): Record<InfoKey, string> => ({
+    buyerContact: company.buyerContact,
+    certStatus: company.certStatus,
+    contactPref: company.contactPref,
+    buyerLanguage: company.buyerLanguage,
+  });
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (Object.values(form).some((v) => v.trim().length > 100)) {
+      setMessage({ ok: false, text: t("info_tooLong") });
+      return;
+    }
+    setSaving(true);
+    setMessage(null);
+    try {
+      await updateCompanyInfo(company.id, form);
+      setEditing(false);
+      setMessage({ ok: true, text: t("info_saved") });
+      onSaved();
+    } catch (err) {
+      console.error(err);
+      const msg = (err as { message?: string })?.message;
+      setMessage({ ok: false, text: msg === "owner_only" ? t("err_ownerOnly") : t("info_err") });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="mt-3 rounded-xl border border-navy-100 bg-white p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-navy-900">{t("info_title")}</h2>
+        {canEdit && !editing && (
+          <button
+            onClick={() => {
+              setForm(initial());
+              setMessage(null);
+              setEditing(true);
+            }}
+            className="rounded-lg border border-navy-600 px-2.5 py-1 text-xs font-medium text-navy-700 hover:bg-navy-50"
+          >
+            {t("info_edit")}
+          </button>
+        )}
+      </div>
+      {editing ? (
+        <form onSubmit={save} className="mt-2 space-y-2">
+          {INFO_FIELDS.map((f) => (
+            <label key={f.key} className="block text-sm">
+              <span className="text-slate-500">{t(f.label)}</span>
+              <input
+                value={form[f.key]}
+                maxLength={100}
+                onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                placeholder={t(f.ph)}
+                className="mt-1 w-full rounded-lg border border-navy-100 px-2 py-1.5 text-base sm:text-sm focus:border-navy-600 focus:outline-none"
+              />
+            </label>
+          ))}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              className="flex-1 rounded-lg border border-navy-100 py-2 text-sm text-slate-600"
+            >
+              {t("cancel")}
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex-1 rounded-lg bg-navy-700 py-2 text-sm font-semibold text-white hover:bg-navy-900 disabled:opacity-50"
+            >
+              {saving ? t("form_saving") : t("info_save")}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <dl className="mt-2 grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-2">
+          {INFO_FIELDS.map((f) => (
+            <div key={f.key} className="flex gap-2">
+              <dt className="w-28 shrink-0 text-slate-500">{t(f.label)}</dt>
+              <dd className={company[f.key] ? "font-medium" : "text-slate-400"}>{company[f.key] || t("info_empty")}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {message && <p className={`mt-2 text-center text-sm ${message.ok ? "text-emerald-700" : "text-rose-700"}`}>{message.text}</p>}
+    </section>
+  );
+}
+
+// N7 담당자 변경 안내문: 넘겨받은 고객사에서만 보입니다. 앱이 보내지 않고 복사만 합니다.
+function NoticeCard({
+  company,
+  teamName,
+  newOwner,
+  prevOwner,
+}: {
+  company: Company;
+  teamName: string;
+  newOwner: string;
+  prevOwner: string;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [lang, setLang] = useState<NoticeLang>("ko");
+  const [copy, setCopy] = useState<"idle" | "done" | "fail">("idle");
+  const text = buildNotice(lang, { company, teamName, newOwner, prevOwner });
+  const box = useRef<HTMLTextAreaElement>(null);
+
+  async function doCopy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      return setCopy("done");
+    } catch {
+      // 클립보드 권한이 없는 브라우저: 글을 선택해 예전 방식으로 복사를 한 번 더 시도합니다
+      box.current?.select();
+      setCopy(document.execCommand?.("copy") ? "done" : "fail");
+    }
+  }
+
+  return (
+    <section className="mt-3 rounded-xl border border-navy-100 bg-white p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-navy-900">{t("nt_title")}</h2>
+        <button
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          className="shrink-0 rounded-lg border border-navy-600 px-2.5 py-1 text-xs font-medium text-navy-700 hover:bg-navy-50"
+        >
+          {open ? t("nt_hide") : t("nt_show")}
+        </button>
+      </div>
+      {open && (
+        <>
+          <p className="mt-1 text-xs text-slate-500">{t("nt_hint")}</p>
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <label className="flex items-center gap-2 text-sm">
+              <span className="text-slate-500">{t("nt_lang")}</span>
+              <select
+                value={lang}
+                onChange={(e) => {
+                  setLang(e.target.value as NoticeLang);
+                  setCopy("idle");
+                }}
+                className="rounded-lg border border-navy-100 bg-white px-2 py-1 text-base sm:text-sm"
+              >
+                <option value="ko">한국어</option>
+                <option value="en">English</option>
+              </select>
+            </label>
+            <button
+              onClick={doCopy}
+              className="rounded-lg bg-navy-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-navy-900"
+            >
+              {copy === "done" ? t("nt_copied") : t("nt_copy")}
+            </button>
+          </div>
+          <textarea
+            ref={box}
+            readOnly
+            value={text}
+            dir="auto"
+            rows={10}
+            className="mt-2 w-full rounded-lg border border-navy-100 bg-slate-50 p-2 text-sm leading-relaxed"
+          />
+          {copy === "fail" && <p className="mt-1 text-sm text-rose-700">{t("nt_copyErr")}</p>}
+          {lang === "en" && <p className="mt-1 text-xs text-slate-400">{t("nt_dataNote")}</p>}
+        </>
+      )}
+    </section>
   );
 }
 
