@@ -1,16 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { fetchStaff } from "@/lib/data";
-import { useLoad } from "@/lib/useLoad";
-import { setCurrentUserId, useCurrentUserId } from "@/lib/currentUser";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect } from "react";
+import { signOut, useSession } from "@/lib/auth";
+
+// 로그인 없이 볼 수 있는 화면 (PRD-auth 6장)
+const PUBLIC_PATHS = ["/", "/about"];
 
 export default function Header() {
   const router = useRouter();
-  const userId = useCurrentUserId();
-  const { data: staff } = useLoad(fetchStaff, "staff");
-  const user = staff?.find((s) => s.id === userId);
+  const pathname = usePathname();
+  const session = useSession();
+  const name = (session?.user.user_metadata?.name as string | undefined) || session?.user.email;
+
+  // 로그인하지 않고 다른 화면 주소로 들어오면 로그인 화면으로 보냅니다.
+  useEffect(() => {
+    if (session === null && !PUBLIC_PATHS.includes(pathname)) router.replace("/");
+  }, [session, pathname, router]);
 
   return (
     <header className="sticky top-0 z-10 border-b border-navy-100 bg-white/95 backdrop-blur">
@@ -20,20 +27,17 @@ export default function Header() {
           <span className="text-xs font-medium tracking-wide text-navy-600">Baton</span>
           <span className="ml-1 rounded bg-navy-50 px-1.5 py-0.5 text-[10px] font-semibold text-navy-700">가입판</span>
         </Link>
-        {user ? (
-          <div className="flex items-center gap-2 text-sm">
-            <span className="text-slate-600">
-              <b className="text-navy-900">{user.name}</b>
-              <span className="ml-1 text-xs">({user.role === "manager" ? "관리자" : "직원"})</span>
-            </span>
+        {session ? (
+          <div className="flex min-w-0 items-center gap-2 text-sm">
+            <b className="truncate text-navy-900">{name}</b>
             <button
-              onClick={() => {
-                setCurrentUserId(null);
+              onClick={async () => {
+                await signOut();
                 router.push("/");
               }}
-              className="rounded-lg border border-navy-100 px-2.5 py-1.5 text-xs text-navy-700 hover:bg-navy-50"
+              className="shrink-0 rounded-lg border border-navy-100 px-2.5 py-1.5 text-xs text-navy-700 hover:bg-navy-50"
             >
-              사용자 바꾸기
+              로그아웃
             </button>
           </div>
         ) : (

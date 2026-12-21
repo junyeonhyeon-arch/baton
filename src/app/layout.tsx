@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import Header from "@/components/Header";
 import "./globals.css";
 
@@ -16,7 +17,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className="h-full antialiased">
       <body className="flex min-h-full flex-col">
-        <Header />
+        <Suspense fallback={<div className="h-14 border-b border-navy-100 bg-white" />}>
+          <Header />
+        </Suspense>
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">{children}</main>
         <footer className="border-t border-navy-100 py-4 text-center text-[11px] text-slate-400">
           학생 제안용 콘셉트이며 KOTRA와 관련 없음 · 등장하는 인물과 회사는 모두 가상입니다
