@@ -1,10 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { createClient } from "@supabase/supabase-js";
 import { fetchActivities, fetchCompany } from "@/lib/data";
 
 // N1 AI 3줄 요약 (서버에서만 실행)
 // - API 키는 서버 환경변수 ANTHROPIC_API_KEY에만 둡니다. 브라우저로는 절대 보내지 않습니다.
 // - 키가 없거나 호출이 실패하면 { ok: false }를 돌려주고, 화면이 규칙 기반 요약(최근 기록 3개)을 대신 보여 줍니다.
 // - 브라우저가 보낸 글이 아니라 고객사 번호만 받아서, 기록은 서버가 데이터베이스에서 직접 읽습니다.
+// - 가입판: 로그인한 사람의 토큰으로 읽기 때문에, 데이터베이스 규칙(RLS)상 다른 팀 고객사는 "없음"이 됩니다.
+//   로그인 확인을 API 키 확인보다 먼저 해서, 로그인하지 않은 요청은 항상 거절합니다.
 
 const SYSTEM = `당신은 해외 지사화 사업의 고객사 인수인계를 돕는 도우미입니다.
 고객사 정보와 상담 기록을 읽고, 새 담당자가 30초 안에 상황을 파악하도록 한국어로 정확히 3줄을 씁니다.
@@ -13,10 +16,23 @@ const SYSTEM = `당신은 해외 지사화 사업의 고객사 인수인계를 �
 3줄: 새 담당자가 가장 먼저 할 일
 각 줄은 "- "로 시작하고 40자 안팎으로 짧게 씁니다. 기록에 없는 사실은 지어내지 말고, 모르면 "기록 없음"이라고 씁니다. 3줄 외에는 아무것도 쓰지 않습니다.`;
 
+// 요청한 사람의 로그인 토큰으로만 데이터베이스를 읽는 클라이언트를 만듭니다 (공개용 키 + 사용자 토큰)
+async function clientFor(request: Request) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const token = request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
+  if (!url || !key || !token) return null;
+  const client = createClient(url, key, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await client.auth.getUser(token);
+  return error || !data.user ? null : client;
+}
+
 export async function POST(request: Request) {
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return Response.json({ ok: false, reason: "no_key" });
-  }
+  const db = await clientFor(request);
+  if (!db) return Response.json({ ok: false, reason: "not_signed_in" }, { status: 401 });
 
   let companyId: number;
   try {
@@ -28,9 +44,10 @@ export async function POST(request: Request) {
   }
 
   try {
-    const [company, activities] = await Promise.all([fetchCompany(companyId), fetchActivities(companyId)]);
-    if (!company) return Response.json({ ok: false, reason: "not_found" }, { status: 404 });
+    const [company, activities] = await Promise.all([fetchCompany(companyId, db), fetchActivities(companyId, db)]);
+    if (!company) return Response.json({ ok: false, reason: "not_found" }, { status: 404 }); // 다른 팀 고객사도 여기로
     if (activities.length === 0) return Response.json({ ok: false, reason: "no_activities" });
+    if (!process.env.ANTHROPIC_API_KEY) return Response.json({ ok: false, reason: "no_key" });
 
     const timeline = [...activities]
       .reverse() // 오래된 기록부터

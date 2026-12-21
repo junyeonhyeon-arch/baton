@@ -6,6 +6,7 @@ import { useState } from "react";
 import { addActivity, fetchActivities, fetchCompany, fetchStaff } from "@/lib/data";
 import { useLoad } from "@/lib/useLoad";
 import { useMe } from "@/lib/me";
+import { supabase } from "@/lib/supabase";
 import { authMessage } from "@/lib/auth";
 import { STAGES, type Activity, type Company, type Stage } from "@/lib/types";
 import { ErrorBox, HandoverBadge, Loading, SignalDot, StageBadge } from "@/components/ui";
@@ -234,9 +235,11 @@ function AiSummary({
   async function run() {
     setState({ kind: "loading" });
     try {
+      // 서버가 "누가 요청했는지" 확인할 수 있게 로그인 토큰을 함께 보냅니다
+      const token = (await supabase?.auth.getSession())?.data.session?.access_token;
       const res = await fetch("/api/summary", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ companyId }),
       });
       const json = (await res.json()) as { ok: boolean; lines?: string[] };

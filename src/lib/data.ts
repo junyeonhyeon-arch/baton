@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import type { Activity, Company, Stage, Staff } from "./types";
 
@@ -82,14 +83,15 @@ export async function fetchCompanies(): Promise<Company[]> {
 }
 
 // 다른 팀 고객사는 RLS 때문에 null이 됩니다 (= "찾는 고객사가 없어요")
-export async function fetchCompany(id: number): Promise<Company | null> {
-  const { data, error } = await db().from("companies").select("*").eq("id", id).maybeSingle();
+// client를 넘기면 그 사람의 로그인 정보로 읽습니다 (서버의 AI 요약에서 사용)
+export async function fetchCompany(id: number, client: SupabaseClient = db()): Promise<Company | null> {
+  const { data, error } = await client.from("companies").select("*").eq("id", id).maybeSingle();
   if (error) throw error;
   return data ? toCompany(data as CompanyRow) : null;
 }
 
-export async function fetchActivities(companyId: number): Promise<Activity[]> {
-  const { data, error } = await db()
+export async function fetchActivities(companyId: number, client: SupabaseClient = db()): Promise<Activity[]> {
+  const { data, error } = await client
     .from("activities")
     .select("*")
     .eq("company_id", companyId)
