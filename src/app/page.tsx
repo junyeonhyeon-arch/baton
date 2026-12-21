@@ -1,76 +1,52 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { fetchCompanies, fetchStaff } from "@/lib/data";
-import { useLoad } from "@/lib/useLoad";
-import { setCurrentUserId } from "@/lib/currentUser";
-import { Empty, ErrorBox, Loading } from "@/components/ui";
+import { useEffect, useState } from "react";
 
-// 화면 ① 시작 (사용자 선택)
+// 가입판 화면 ① 로그인·가입 (1단계: 자리만 잡아 둠. 로그인·가입 폼은 2단계에서 만듭니다)
 export default function StartPage() {
-  const router = useRouter();
-  const { data, error, loading, reload } = useLoad(
-    () => Promise.all([fetchStaff(), fetchCompanies()]).then(([staff, companies]) => ({ staff, companies })),
-    "start",
-  );
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const [status, setStatus] = useState<"checking" | "ok" | "fail">(url && key ? "checking" : "fail");
 
-  function choose(id: number, isManager: boolean) {
-    setCurrentUserId(id);
-    router.push(isManager ? "/admin" : "/my");
-  }
+  // Supabase(baton-auth)에 실제로 연결되는지 확인합니다. 공개용 키만 씁니다.
+  useEffect(() => {
+    if (!url || !key) return;
+    fetch(`${url}/auth/v1/health`, { headers: { apikey: key } })
+      .then((r) => setStatus(r.ok ? "ok" : "fail"))
+      .catch(() => setStatus("fail"));
+  }, [url, key]);
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-md">
       <div className="mb-8 text-center">
-        <p className="text-sm font-medium text-navy-600">고객사 인수인계 보드</p>
+        <p className="text-sm font-medium text-navy-600">고객사 인수인계 보드 · 가입판</p>
         <h1 className="mt-2 text-2xl font-bold leading-snug text-navy-900 sm:text-3xl">
           사람은 바뀌어도,
           <br />
           바통은 떨어뜨리지 않습니다
         </h1>
-        <p className="mt-3 text-sm text-slate-500">누구로 시연할지 골라 주세요</p>
       </div>
 
-      {loading ? (
-        <Loading />
-      ) : error ? (
-        <ErrorBox message="사용자 목록을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요." onRetry={reload} />
-      ) : !data || data.staff.length === 0 ? (
-        <Empty>등록된 사용자가 없어요. 시연 데이터를 초기화해 주세요.</Empty>
-      ) : (
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {data.staff.map((s) => {
-            const isManager = s.role === "manager";
-            const count = data.companies.filter((c) => c.ownerId === s.id).length;
-            return (
-              <li key={s.id}>
-                <button
-                  onClick={() => choose(s.id, isManager)}
-                  className={`w-full rounded-xl border p-4 text-left shadow-sm transition hover:border-navy-600 ${
-                    isManager ? "border-navy-600 bg-navy-50" : "border-navy-100 bg-white"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-lg font-semibold text-navy-900">{s.name}</span>
-                    {s.status === "leaving" && (
-                      <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs text-rose-700">퇴사 예정</span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-sm text-slate-500">
-                    {isManager ? "관리자 · 지사화사업 총괄" : `현지 전담직원 · 고객사 ${count}곳`}
-                  </p>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <div className="rounded-xl border border-navy-100 bg-white p-5 text-center">
+        <p className="text-sm text-slate-600">로그인과 가입은 다음 단계에서 열립니다.</p>
+        <p className="mt-3 text-sm">
+          {status === "checking" && <span className="text-slate-400">데이터베이스 연결 확인 중…</span>}
+          {status === "ok" && <span className="font-medium text-emerald-700">데이터베이스에 연결되었어요</span>}
+          {status === "fail" && <span className="font-medium text-rose-700">데이터베이스에 연결하지 못했어요</span>}
+        </p>
+      </div>
 
-      <p className="mt-8 text-center">
-        <Link href="/about" className="text-sm text-navy-600 underline-offset-4 hover:underline">
+      <p className="mt-6 text-center text-sm">
+        <Link href="/about" className="text-navy-600 hover:underline">
           이 앱이 왜 필요한가요? →
         </Link>
+      </p>
+      <p className="mt-2 text-center text-xs text-slate-400">
+        발표용 시연판:{" "}
+        <a href="https://baton-black.vercel.app" className="underline">
+          baton-black.vercel.app
+        </a>
       </p>
     </div>
   );

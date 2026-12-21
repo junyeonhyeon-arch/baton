@@ -18,6 +18,7 @@ export default function Header() {
         <Link href="/" className="flex items-baseline gap-1.5">
           <span className="text-lg font-bold text-navy-900">바통</span>
           <span className="text-xs font-medium tracking-wide text-navy-600">Baton</span>
+          <span className="ml-1 rounded bg-navy-50 px-1.5 py-0.5 text-[10px] font-semibold text-navy-700">가입판</span>
         </Link>
         {user ? (
           <div className="flex items-center gap-2 text-sm">
