@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { STAFF } from "@/lib/sample";
+import { fetchStaff } from "@/lib/data";
+import { useLoad } from "@/lib/useLoad";
 import { setCurrentUserId, useCurrentUserId } from "@/lib/currentUser";
 
 export default function Header() {
   const router = useRouter();
   const userId = useCurrentUserId();
-  const user = STAFF.find((s) => s.id === userId);
+  const { data: staff } = useLoad(fetchStaff, "staff");
+  const user = staff?.find((s) => s.id === userId);
 
   return (
     <header className="sticky top-0 z-10 border-b border-navy-100 bg-white/95 backdrop-blur">

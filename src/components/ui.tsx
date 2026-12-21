@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { type Company, type Stage, SIGNAL_EMOJI, signalOf } from "@/lib/sample";
+import { type Company, type Stage, SIGNAL_EMOJI, signalOf } from "@/lib/types";
 
 const STAGE_STYLE: Record<Stage, string> = {
   상담: "bg-slate-100 text-slate-700",
@@ -16,7 +16,11 @@ export function SignalDot({ daysAgo }: { daysAgo: number }) {
   return <span aria-label={signalOf(daysAgo)}>{SIGNAL_EMOJI[signalOf(daysAgo)]}</span>;
 }
 
-export function CompanyCard({ company, isNew = false }: { company: Company; isNew?: boolean }) {
+export function NewBadge() {
+  return <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">새로 받음</span>;
+}
+
+export function CompanyCard({ company }: { company: Company }) {
   return (
     <Link
       href={`/company/${company.id}`}
@@ -29,13 +33,13 @@ export function CompanyCard({ company, isNew = false }: { company: Company; isNe
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold text-navy-900">{company.name}</span>
           <StageBadge stage={company.stage} />
-          {isNew && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">새로 받음</span>}
+          {company.isNewHandover && <NewBadge />}
         </div>
         <p className="mt-0.5 truncate text-sm text-slate-500">
-          {company.product} · 다음 할 일: {company.nextAction}
+          {company.product} · 다음 할 일: {company.nextAction || "없음"}
         </p>
       </div>
-      <span className="shrink-0 text-xs text-slate-400">{company.daysAgo}일 전</span>
+      <span className="shrink-0 text-xs text-slate-400">{company.daysAgo === 0 ? "오늘" : `${company.daysAgo}일 전`}</span>
     </Link>
   );
 }
@@ -46,5 +50,37 @@ export function PageTitle({ title, sub }: { title: string; sub?: string }) {
       <h1 className="text-2xl font-bold text-navy-900">{title}</h1>
       {sub && <p className="mt-1 text-sm text-slate-500">{sub}</p>}
     </div>
+  );
+}
+
+export function Loading() {
+  return <p className="py-10 text-center text-sm text-slate-400">불러오는 중…</p>;
+}
+
+export function ErrorBox({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-center text-sm text-rose-800">
+      <p>{message}</p>
+      <button onClick={onRetry} className="mt-3 rounded-lg bg-rose-600 px-4 py-2 font-semibold text-white">
+        다시 시도
+      </button>
+    </div>
+  );
+}
+
+export function Empty({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="rounded-xl border border-dashed border-navy-100 bg-white p-8 text-center text-sm text-slate-500">{children}</p>
+  );
+}
+
+export function NeedUser() {
+  return (
+    <p className="text-center text-slate-500">
+      먼저 사용자를 골라 주세요.{" "}
+      <Link href="/" className="text-navy-600 underline">
+        시작 화면으로
+      </Link>
+    </p>
   );
 }

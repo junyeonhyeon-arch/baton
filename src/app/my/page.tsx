@@ -1,31 +1,35 @@
 "use client";
 
-import Link from "next/link";
-import { COMPANIES, STAFF, signalOf, type Signal } from "@/lib/sample";
+import { fetchCompanies, fetchStaff } from "@/lib/data";
+import { useLoad } from "@/lib/useLoad";
 import { useCurrentUserId } from "@/lib/currentUser";
-import { CompanyCard, PageTitle } from "@/components/ui";
-
-const ORDER: Record<Signal, number> = { red: 0, yellow: 1, green: 2 };
+import { SIGNAL_ORDER, signalOf, type Signal } from "@/lib/types";
+import { CompanyCard, Empty, ErrorBox, Loading, NeedUser, PageTitle } from "@/components/ui";
 
 // 화면 ② 내 고객사 목록
 export default function MyCompaniesPage() {
   const userId = useCurrentUserId();
-  const user = STAFF.find((s) => s.id === userId);
-
-  if (!user) {
-    return (
-      <p className="text-center text-slate-500">
-        먼저 사용자를 골라 주세요.{" "}
-        <Link href="/" className="text-navy-600 underline">
-          시작 화면으로
-        </Link>
-      </p>
-    );
-  }
-
-  const mine = COMPANIES.filter((c) => c.ownerId === user.id).sort(
-    (a, b) => ORDER[signalOf(a.daysAgo)] - ORDER[signalOf(b.daysAgo)],
+  const { data, error, loading, reload } = useLoad(
+    () => Promise.all([fetchStaff(), fetchCompanies()]).then(([staff, companies]) => ({ staff, companies })),
+    "my",
   );
+
+  if (userId === null) return <NeedUser />;
+  if (loading) return <Loading />;
+  if (error || !data) return <ErrorBox message="고객사를 불러오지 못했어요. 잠시 후 다시 시도해 주세요." onRetry={reload} />;
+
+  const user = data.staff.find((s) => s.id === userId);
+  if (!user) return <NeedUser />;
+
+  // 새로 받은 고객사 먼저, 그다음 빨강 → 노랑 → 초록
+  const mine = data.companies
+    .filter((c) => c.ownerId === user.id)
+    .sort(
+      (a, b) =>
+        Number(b.isNewHandover) - Number(a.isNewHandover) ||
+        SIGNAL_ORDER[signalOf(a.daysAgo)] - SIGNAL_ORDER[signalOf(b.daysAgo)] ||
+        b.daysAgo - a.daysAgo,
+    );
   const count = (s: Signal) => mine.filter((c) => signalOf(c.daysAgo) === s).length;
 
   return (
@@ -38,9 +42,7 @@ export default function MyCompaniesPage() {
       </div>
 
       {mine.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-navy-100 bg-white p-8 text-center text-slate-500">
-          아직 맡은 고객사가 없어요. 관리자에게 배정을 요청하세요.
-        </p>
+        <Empty>아직 맡은 고객사가 없어요. 관리자에게 배정을 요청하세요.</Empty>
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">
           {mine.map((c) => (

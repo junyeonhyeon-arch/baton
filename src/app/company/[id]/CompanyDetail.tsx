@@ -2,17 +2,36 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { COMPANIES, STAFF } from "@/lib/sample";
+import { useState } from "react";
+import { addActivity, fetchActivities, fetchCompany, fetchStaff } from "@/lib/data";
+import { isOffline } from "@/lib/supabase";
+import { useLoad } from "@/lib/useLoad";
 import { useCurrentUserId } from "@/lib/currentUser";
-import { SignalDot, StageBadge } from "@/components/ui";
+import { STAGES, type Company, type Stage } from "@/lib/types";
+import { ErrorBox, Loading, NeedUser, NewBadge, SignalDot, StageBadge } from "@/components/ui";
 
 // 화면 ③ 고객사 상세 본문 (클라이언트). useParams 때문에 page.tsx에서 Suspense로 감쌉니다.
 export default function CompanyDetail() {
   const { id } = useParams<{ id: string }>();
+  const companyId = Number(id);
   const userId = useCurrentUserId();
-  const company = COMPANIES.find((c) => c.id === Number(id));
-  const isManager = STAFF.find((s) => s.id === userId)?.role === "manager";
+  const { data, error, loading, reload } = useLoad(
+    () =>
+      Promise.all([fetchCompany(companyId), fetchActivities(companyId), fetchStaff()]).then(
+        ([company, activities, staff]) => ({ company, activities, staff }),
+      ),
+    `company-${companyId}`,
+  );
+
+  if (userId === null) return <NeedUser />;
+  if (loading && !data) return <Loading />;
+  if (error && !data) return <ErrorBox message="고객사 정보를 불러오지 못했어요." onRetry={reload} />;
+  if (!data) return null;
+
+  const isManager = data.staff.find((s) => s.id === userId)?.role === "manager";
   const backHref = isManager ? "/admin" : "/my";
+  const { company, activities, staff } = data;
+  const nameOf = (sid: number | null) => staff.find((s) => s.id === sid)?.name ?? "알 수 없음";
 
   if (!company) {
     return (
@@ -25,8 +44,6 @@ export default function CompanyDetail() {
     );
   }
 
-  const owner = STAFF.find((s) => s.id === company.ownerId);
-
   return (
     <div className="mx-auto max-w-2xl">
       <Link href={backHref} className="text-sm text-navy-600 hover:underline">
@@ -37,50 +54,141 @@ export default function CompanyDetail() {
         <SignalDot daysAgo={company.daysAgo} />
         <h1 className="text-2xl font-bold text-navy-900">{company.name}</h1>
         <StageBadge stage={company.stage} />
+        {company.isNewHandover && <NewBadge />}
       </div>
       <p className="mt-1 text-sm text-slate-500">
-        {company.product} · 담당 {owner?.name} · 마지막 기록 {company.daysAgo}일 전
+        {company.product} · 담당 {nameOf(company.ownerId)} · 마지막 기록{" "}
+        {company.daysAgo === 0 ? "오늘" : `${company.daysAgo}일 전`}
       </p>
 
       {/* 인수인계 요약 박스 (F4) */}
       <section className="mt-5 rounded-xl border-2 border-navy-600 bg-navy-50 p-4">
-        <h2 className="text-sm font-semibold text-navy-700">인수인계 요약</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-navy-700">인수인계 요약</h2>
+          {company.previousOwnerId && (
+            <span className="text-xs text-navy-600">{nameOf(company.previousOwnerId)}에게서 넘겨받음</span>
+          )}
+        </div>
         <dl className="mt-2 space-y-1.5 text-sm">
-          <div className="flex gap-2">
-            <dt className="w-20 shrink-0 text-slate-500">현재 단계</dt>
-            <dd className="font-medium">{company.stage}</dd>
-          </div>
-          <div className="flex gap-2">
-            <dt className="w-20 shrink-0 text-slate-500">다음 할 일</dt>
-            <dd className="font-medium">{company.nextAction}</dd>
-          </div>
-          <div className="flex gap-2">
-            <dt className="w-20 shrink-0 text-slate-500">주의점</dt>
-            <dd className="font-medium">{company.caution}</dd>
-          </div>
+          <Row label="현재 단계" value={company.stage} />
+          <Row label="다음 할 일" value={company.nextAction || "없음"} />
+          <Row label="주의점" value={company.caution || "없음"} />
         </dl>
       </section>
 
-      {/* 기록 추가 폼 (F3) — 3단계에서 저장 연결 */}
-      <section className="mt-5 rounded-xl border border-navy-100 bg-white p-4">
-        <h2 className="text-sm font-semibold text-navy-900">기록 남기기</h2>
-        <textarea
-          disabled
-          placeholder="예: 바이어와 통화, 견적 요청 받음 (3단계에서 저장 연결)"
-          className="mt-2 h-20 w-full rounded-lg border border-navy-100 p-2 text-sm"
-        />
-        <button disabled className="mt-2 w-full rounded-lg bg-navy-700 py-2.5 text-sm font-semibold text-white opacity-50">
-          기록 저장
-        </button>
-      </section>
+      <ActivityForm company={company} authorId={userId} onSaved={reload} />
 
       {/* 타임라인 (F3) */}
       <section className="mt-5">
-        <h2 className="text-sm font-semibold text-navy-900">타임라인</h2>
-        <p className="mt-2 rounded-xl border border-dashed border-navy-100 bg-white p-6 text-center text-sm text-slate-500">
-          아직 기록이 없어요. 첫 기록을 남기면 다음 담당자에게도 그대로 전해져요.
-        </p>
+        <h2 className="text-sm font-semibold text-navy-900">타임라인 ({activities.length})</h2>
+        {activities.length === 0 ? (
+          <p className="mt-2 rounded-xl border border-dashed border-navy-100 bg-white p-6 text-center text-sm text-slate-500">
+            아직 기록이 없어요. 첫 기록을 남기면 다음 담당자에게도 그대로 전해져요.
+          </p>
+        ) : (
+          <ol className="mt-2 space-y-2 border-l-2 border-navy-100 pl-4">
+            {activities.map((a) => (
+              <li key={a.id} className="relative rounded-xl border border-navy-100 bg-white p-3">
+                <span className="absolute -left-[23px] top-4 h-3 w-3 rounded-full border-2 border-white bg-navy-600" />
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                  <span>{formatDate(a.createdAt)}</span>
+                  <span>·</span>
+                  <span className="font-medium text-slate-700">{nameOf(a.authorId)}</span>
+                  <StageBadge stage={a.stageAfter} />
+                </div>
+                <p className="mt-1 text-sm">{a.content}</p>
+                {a.nextAction && <p className="mt-1 text-xs text-navy-600">→ 다음 할 일: {a.nextAction}</p>}
+              </li>
+            ))}
+          </ol>
+        )}
       </section>
     </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex gap-2">
+      <dt className="w-20 shrink-0 text-slate-500">{label}</dt>
+      <dd className="font-medium">{value}</dd>
+    </div>
+  );
+}
+
+function formatDate(iso: string) {
+  const d = new Date(iso);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+}
+
+// 기록 추가 폼 (F3)
+function ActivityForm({ company, authorId, onSaved }: { company: Company; authorId: number; onSaved: () => void }) {
+  const [content, setContent] = useState("");
+  const [stage, setStage] = useState<Stage>(company.stage);
+  const [nextAction, setNextAction] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!content.trim()) {
+      setMessage({ ok: false, text: "기록 내용을 한 줄 이상 적어 주세요." });
+      return;
+    }
+    setSaving(true);
+    setMessage(null);
+    try {
+      await addActivity({ companyId: company.id, authorId, content: content.trim(), stage, nextAction: nextAction.trim() });
+      setMessage({ ok: true, text: "저장했어요. 요약과 타임라인에 바로 반영됐어요." });
+      setContent("");
+      setNextAction("");
+      onSaved();
+    } catch (err) {
+      console.error(err);
+      setMessage({ ok: false, text: "저장하지 못했어요. 입력한 내용은 그대로 있으니 다시 눌러 주세요." });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="mt-5 rounded-xl border border-navy-100 bg-white p-4">
+      <h2 className="text-sm font-semibold text-navy-900">기록 남기기</h2>
+      {isOffline && <p className="mt-1 text-xs text-amber-700">오프라인 모드에서는 저장되지 않아요.</p>}
+      <textarea
+        value={content}
+        onChange={(e) => setContent(e.target.value)}
+        placeholder="예: 바이어와 통화, 피드백 받음. 견적 요청"
+        className="mt-2 h-20 w-full rounded-lg border border-navy-100 p-2 text-sm focus:border-navy-600 focus:outline-none"
+      />
+      <div className="mt-2 grid gap-2 sm:grid-cols-[auto_1fr]">
+        <label className="flex items-center gap-2 text-sm">
+          <span className="shrink-0 text-slate-500">진행 단계</span>
+          <select
+            value={stage}
+            onChange={(e) => setStage(e.target.value as Stage)}
+            className="rounded-lg border border-navy-100 bg-white px-2 py-1.5"
+          >
+            {STAGES.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </label>
+        <input
+          value={nextAction}
+          onChange={(e) => setNextAction(e.target.value)}
+          placeholder="다음 할 일 (예: 3일 뒤 견적서 발송)"
+          className="rounded-lg border border-navy-100 px-2 py-1.5 text-sm focus:border-navy-600 focus:outline-none"
+        />
+      </div>
+      <button
+        type="submit"
+        disabled={saving}
+        className="mt-3 w-full rounded-lg bg-navy-700 py-2.5 text-sm font-semibold text-white hover:bg-navy-900 disabled:opacity-50"
+      >
+        {saving ? "저장 중…" : "기록 저장"}
+      </button>
+      {message && <p className={`mt-2 text-center text-sm ${message.ok ? "text-emerald-700" : "text-rose-700"}`}>{message.text}</p>}
+    </form>
   );
 }
