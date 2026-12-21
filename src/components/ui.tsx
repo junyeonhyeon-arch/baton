@@ -92,14 +92,3 @@ export function Empty({ children }: { children: React.ReactNode }) {
     <p className="rounded-xl border border-dashed border-navy-100 bg-white p-8 text-center text-sm text-slate-500">{children}</p>
   );
 }
-
-export function NeedUser() {
-  return (
-    <p className="text-center text-slate-500">
-      먼저 사용자를 골라 주세요.{" "}
-      <Link href="/" className="text-navy-600 underline">
-        시작 화면으로
-      </Link>
-    </p>
-  );
-}

@@ -1,5 +1,4 @@
 import Link from "next/link";
-import ResetButton from "@/components/ResetButton";
 
 // 화면 ⑤ 소개 (문제와 근거) — 발표 첫 30초에 사용
 const FACTS = [
@@ -55,13 +54,17 @@ export default function AboutPage() {
 
       <div className="mt-8 text-center">
         <Link href="/" className="inline-block rounded-xl bg-navy-700 px-6 py-3 font-semibold text-white hover:bg-navy-900">
-          시연 시작하기
+          가입하고 시작하기
         </Link>
+        <p className="mt-3 text-sm text-slate-500">
+          관리자가 팀을 만들면 6자리 초대 코드가 나와요. 직원은 그 코드로 가입하면 바로 같은 팀이 됩니다.
+        </p>
+        <p className="mt-2 text-sm">
+          <a href="https://baton-black.vercel.app" className="text-navy-600 underline">
+            로그인 없이 보는 시연판 보기 →
+          </a>
+        </p>
       </div>
-
-      <p className="mt-10 text-center">
-        <ResetButton />
-      </p>
     </div>
   );
 }

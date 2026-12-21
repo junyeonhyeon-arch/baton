@@ -31,7 +31,18 @@ export default function Header() {
         </Link>
         {session ? (
           <div className="flex min-w-0 items-center gap-2 text-sm">
-            <span className="min-w-0 truncate text-slate-600">
+            {profile?.role === "manager" && (
+              <nav className="flex shrink-0 gap-2 text-xs">
+                <Link href="/admin" className={pathname === "/admin" ? "font-semibold text-navy-900" : "text-navy-600 hover:underline"}>
+                  대시보드
+                </Link>
+                <Link href="/my" className={pathname === "/my" ? "font-semibold text-navy-900" : "text-navy-600 hover:underline"}>
+                  내 고객사
+                </Link>
+              </nav>
+            )}
+            {/* 휴대폰에서 관리자는 메뉴가 더 중요하므로 이름을 숨깁니다 */}
+            <span className={`min-w-0 truncate text-slate-600 ${profile?.role === "manager" ? "hidden sm:inline" : ""}`}>
               {profile?.teamName && <span className="mr-1 hidden text-xs sm:inline">{profile.teamName} ·</span>}
               <b className="text-navy-900">{name}</b>
               {profile && <span className="ml-1 text-xs">({profile.role === "manager" ? "관리자" : "직원"})</span>}

@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { authMessage, signIn, signUp, useSession } from "@/lib/auth";
-import { checkInviteCode, createTeam, fetchMembers, getInviteCode, joinTeam, refreshProfile, useMyProfile, type Profile } from "@/lib/team";
-import { useLoad } from "@/lib/useLoad";
+import { checkInviteCode, createTeam, joinTeam, refreshProfile, useMyProfile, type Profile } from "@/lib/team";
 import { ErrorBox, Loading } from "@/components/ui";
 
 type Tab = "login" | "manager" | "staff";
@@ -34,7 +34,7 @@ export default function StartPage() {
   else if (error) body = <ErrorBox message={error} onRetry={refresh} />;
   else if (profile === undefined) body = <Loading />;
   else if (profile === null) body = <ConnectTeam defaultName={session.user.user_metadata?.name ?? ""} userId={session.user.id} />;
-  else body = <TeamHome profile={profile} />;
+  else body = <GoHome profile={profile} />;
 
   return (
     <div className="mx-auto max-w-md">
@@ -64,82 +64,13 @@ export default function StartPage() {
   );
 }
 
-// 3단계: 팀 정보 확인 화면. 4단계부터 관리자는 대시보드, 직원은 내 고객사로 바로 보냅니다.
-function TeamHome({ profile }: { profile: Profile }) {
-  const isManager = profile.role === "manager";
-  const members = useLoad(fetchMembers, `members-${profile.teamId}`);
-  const code = useLoad(() => (isManager ? getInviteCode() : Promise.resolve(null)), `code-${profile.id}`);
-  const [copied, setCopied] = useState(false);
-
-  return (
-    <div className="space-y-4">
-      <div className="rounded-xl border border-navy-100 bg-white p-5">
-        <p className="text-xs text-slate-500">우리 팀</p>
-        <p className="text-lg font-semibold text-navy-900">{profile.teamName}</p>
-        <p className="mt-1 text-sm text-slate-600">
-          {profile.name} · {isManager ? "관리자" : "직원"}
-        </p>
-
-        {isManager && (
-          <div className="mt-4 rounded-lg bg-navy-50 p-3">
-            <p className="text-xs text-slate-600">직원에게 알려 줄 초대 코드</p>
-            <div className="mt-1 flex items-center justify-between gap-2">
-              <span className="font-mono text-2xl font-bold tracking-[0.3em] text-navy-900">
-                {code.data ?? (code.error ? "------" : "······")}
-              </span>
-              <button
-                disabled={!code.data}
-                onClick={async () => {
-                  if (!code.data) return;
-                  try {
-                    await navigator.clipboard.writeText(code.data);
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1500);
-                  } catch {
-                    /* 복사가 막힌 브라우저에서는 코드를 직접 보고 적으면 됩니다 */
-                  }
-                }}
-                className="shrink-0 rounded-lg border border-navy-100 bg-white px-3 py-1.5 text-xs text-navy-700 hover:bg-navy-50 disabled:opacity-50"
-              >
-                {copied ? "복사했어요" : "복사"}
-              </button>
-            </div>
-            {code.error && <p className="mt-1 text-xs text-rose-700">초대 코드를 불러오지 못했어요.</p>}
-          </div>
-        )}
-      </div>
-
-      <div className="rounded-xl border border-navy-100 bg-white p-5">
-        <div className="mb-2 flex items-center justify-between">
-          <p className="text-sm font-semibold text-navy-900">팀원</p>
-          <button onClick={members.reload} className="text-xs text-navy-600 hover:underline">
-            새로고침
-          </button>
-        </div>
-        {members.loading ? (
-          <Loading />
-        ) : members.error ? (
-          <ErrorBox message="팀원을 불러오지 못했어요." onRetry={members.reload} />
-        ) : (
-          <ul className="divide-y divide-navy-50 text-sm">
-            {members.data!.map((m) => (
-              <li key={m.id} className="flex items-center justify-between py-2">
-                <span className="text-navy-900">
-                  {m.name}
-                  {m.id === profile.id && <span className="ml-1 text-xs text-slate-400">(나)</span>}
-                </span>
-                <span className="text-xs text-slate-500">{m.role === "manager" ? "관리자" : "직원"}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {isManager && members.data?.length === 1 && code.data && (
-          <p className="mt-2 text-xs text-slate-500">초대 코드 {code.data}를 직원에게 알려 주세요.</p>
-        )}
-        <p className="mt-3 text-xs text-slate-400">고객사 보드는 다음 단계에서 열립니다.</p>
-      </div>
-    </div>
-  );
+// 로그인 + 팀이 있으면 역할에 맞는 화면으로 바로 보냄 (관리자 → 대시보드, 직원 → 내 고객사)
+function GoHome({ profile }: { profile: Profile }) {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace(profile.role === "manager" ? "/admin" : "/my");
+  }, [profile.role, router]);
+  return <Loading />;
 }
 
 // 가입은 됐지만 팀이 아직 없는 계정 (예: 가입 직후 연결이 끊긴 경우)

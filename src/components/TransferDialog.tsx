@@ -23,7 +23,7 @@ export default function TransferDialog({
 }) {
   const receivers = staff.filter((s) => s.role === "staff" && s.id !== from.id && s.status === "active");
   const [checked, setChecked] = useState<number[]>(companies.map((c) => c.id));
-  const [toId, setToId] = useState<number | null>(receivers[0]?.id ?? null);
+  const [toId, setToId] = useState<string | null>(receivers[0]?.id ?? null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,7 +48,12 @@ export default function TransferDialog({
       onDone(`${from.name} → ${toName}: 고객사 ${n}곳을 넘겼어요. 기록과 다음 할 일은 그대로예요.`);
     } catch (e) {
       console.error(e);
-      setError("담당자를 바꾸지 못했어요. 아무것도 바뀌지 않았으니 다시 시도해 주세요.");
+      const msg = (e as { message?: string })?.message;
+      setError(
+        msg === "manager_only"
+          ? "관리자만 할 수 있어요."
+          : "담당자를 바꾸지 못했어요. 아무것도 바뀌지 않았으니 다시 시도해 주세요.",
+      );
       setSaving(false);
     }
   }
@@ -88,11 +93,16 @@ export default function TransferDialog({
           </ul>
         )}
 
+        {receivers.length === 0 && (
+          <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+            받을 수 있는 직원이 없어요. 초대 코드로 직원을 먼저 초대해 주세요.
+          </p>
+        )}
         <label className="mt-4 flex items-center gap-2 text-sm">
           <span className="shrink-0 text-slate-500">받을 직원</span>
           <select
             value={toId ?? ""}
-            onChange={(e) => setToId(Number(e.target.value))}
+            onChange={(e) => setToId(e.target.value)}
             className="flex-1 rounded-lg border border-navy-100 bg-white px-2 py-2 text-base sm:text-sm"
           >
             {receivers.map((r) => (

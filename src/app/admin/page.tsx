@@ -1,50 +1,98 @@
 "use client";
 
 import { useState } from "react";
-import { fetchCompanies, fetchHandovers, fetchStaff } from "@/lib/data";
-import { isOffline } from "@/lib/supabase";
+import { fetchCompanies, fetchHandovers, fetchStaff, seedTeamSample } from "@/lib/data";
 import { useLoad } from "@/lib/useLoad";
-import { useCurrentUserId } from "@/lib/currentUser";
+import { useMe } from "@/lib/me";
 import { signalOf, type Signal, type Staff } from "@/lib/types";
-import { CompanyCard, Empty, ErrorBox, Loading, NeedUser, PageTitle } from "@/components/ui";
+import { CompanyCard, Empty, ErrorBox, Loading, PageTitle } from "@/components/ui";
 import TransferDialog from "@/components/TransferDialog";
+import TeamPanel from "@/components/TeamPanel";
+import AddCompanyDialog from "@/components/AddCompanyDialog";
 
 const OVERLOAD = 6; // 과부하 기준선 (PRD F5)
 
 // 화면 ④ 관리자 대시보드
 export default function AdminPage() {
-  const userId = useCurrentUserId();
+  const me = useMe("manager"); // 직원이 들어오면 내 고객사로 보냄
+  const user = me.profile;
   const { data, error, loading, reload } = useLoad(
     () =>
-      Promise.all([fetchStaff(), fetchCompanies(), fetchHandovers()]).then(([staff, companies, handovers]) => ({
-        staff,
-        companies,
-        handovers,
-      })),
-    "admin",
+      user
+        ? Promise.all([fetchStaff(), fetchCompanies(), fetchHandovers()]).then(([staff, companies, handovers]) => ({
+            staff,
+            companies,
+            handovers,
+          }))
+        : Promise.resolve(null),
+    `admin-${user?.id ?? "none"}`,
   );
   const [transferFrom, setTransferFrom] = useState<Staff | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [seeding, setSeeding] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  if (userId === null) return <NeedUser />;
-  if (loading && !data) return <Loading />;
+  async function seed(replace: boolean) {
+    if (replace && !window.confirm("우리 팀의 고객사·기록·인수인계 기록을 모두 지우고 샘플을 다시 넣어요. 다른 팀은 바뀌지 않아요. 계속할까요?"))
+      return;
+    setSeeding(true);
+    setActionError(null);
+    try {
+      const n = await seedTeamSample(replace);
+      setNotice(`가상 샘플 고객사 ${n}곳을 우리 팀 직원들에게 나눠 넣었어요.`);
+      reload();
+    } catch (e) {
+      console.error(e);
+      setActionError("샘플을 넣지 못했어요. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      setSeeding(false);
+    }
+  }
+
+  if (me.error) return <ErrorBox message={me.error} onRetry={me.retry} />;
+  if (!user || (loading && !data)) return <Loading />;
   if (error && !data) return <ErrorBox message="대시보드를 불러오지 못했어요." onRetry={reload} />;
   if (!data) return null;
 
   const { companies, handovers } = data;
-  const staff = data.staff.filter((s) => s.role === "staff");
-  const nameOf = (id: number) => data.staff.find((s) => s.id === id)?.name ?? "알 수 없음";
-  const ownedBy = (id: number) => companies.filter((c) => c.ownerId === id);
+  const ownedBy = (id: string) => companies.filter((c) => c.ownerId === id);
+  // 업무량 막대: 직원 전원 + 고객사를 맡고 있는 관리자
+  const staff = data.staff.filter((s) => s.role === "staff" || ownedBy(s.id).length > 0);
+  const hasStaff = data.staff.some((s) => s.role === "staff");
+  const nameOf = (id: string) => data.staff.find((s) => s.id === id)?.name ?? "알 수 없음";
   const max = Math.max(OVERLOAD + 2, ...staff.map((s) => ownedBy(s.id).length));
   const count = (sig: Signal) => companies.filter((c) => signalOf(c.daysAgo) === sig).length;
   const risky = companies.filter((c) => signalOf(c.daysAgo) === "red").sort((a, b) => b.daysAgo - a.daysAgo);
 
-  if (companies.length === 0) return <Empty>아직 고객사가 없어요. 시연 데이터를 초기화해 주세요.</Empty>;
-
-  return (
-    <div>
-      <PageTitle title="지사화 고객사 현황" sub="담당자별 업무량과 위험 고객사를 한눈에" />
-
+  const teamPanel = (
+    <TeamPanel teamName={user.teamName} staff={data.staff} companies={companies} onChanged={reload} />
+  );
+  const addButton = (
+    <button
+      onClick={() => setAdding(true)}
+      className="rounded-lg border border-navy-600 px-3 py-1.5 text-sm font-medium text-navy-700 hover:bg-navy-50"
+    >
+      + 고객사 추가
+    </button>
+  );
+  const dialogs = (
+    <>
+      {adding && (
+        <AddCompanyDialog
+          staff={data.staff}
+          onClose={() => setAdding(false)}
+          onDone={(msg) => {
+            setAdding(false);
+            setNotice(msg);
+            reload();
+          }}
+        />
+      )}
+    </>
+  );
+  const noticeBox = (
+    <>
       {notice && (
         <div className="mb-4 flex items-start justify-between gap-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
           <span>{notice}</span>
@@ -53,6 +101,45 @@ export default function AdminPage() {
           </button>
         </div>
       )}
+      {actionError && <p className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{actionError}</p>}
+    </>
+  );
+
+  // 빈 팀: 샘플 넣기 또는 고객사 추가로 시작
+  if (companies.length === 0)
+    return (
+      <div>
+        <PageTitle title="지사화 고객사 현황" sub={user.teamName} />
+        {noticeBox}
+        <div className="rounded-xl border border-dashed border-navy-100 bg-white p-6 text-center">
+          <p className="text-sm text-slate-600">아직 고객사가 없어요. 샘플 고객사를 넣거나 직접 추가해서 시작하세요.</p>
+          {!hasStaff && (
+            <p className="mt-1 text-xs text-slate-500">직원이 없으면 샘플은 관리자에게 배정돼요. 직원이 들어오면 담당자 변경으로 나눠 주세요.</p>
+          )}
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <button
+              onClick={() => seed(false)}
+              disabled={seeding}
+              className="rounded-lg bg-navy-700 px-4 py-2 text-sm font-semibold text-white hover:bg-navy-900 disabled:opacity-50"
+            >
+              {seeding ? "넣는 중…" : "샘플 고객사 넣기"}
+            </button>
+            {addButton}
+          </div>
+        </div>
+        <div className="mt-6">{teamPanel}</div>
+        {dialogs}
+      </div>
+    );
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <PageTitle title="지사화 고객사 현황" sub={`${user.teamName} · 담당자별 업무량과 위험 고객사를 한눈에`} />
+        {addButton}
+      </div>
+
+      {noticeBox}
 
       <div className="mb-6 grid grid-cols-3 gap-3">
         {(
@@ -93,7 +180,7 @@ export default function AdminPage() {
                     </span>
                     <button
                       onClick={() => setTransferFrom(s)}
-                      disabled={mine.length === 0 || isOffline}
+                      disabled={mine.length === 0}
                       className="rounded-lg border border-navy-600 px-2.5 py-1 text-xs font-medium text-navy-700 hover:bg-navy-50 disabled:border-navy-100 disabled:text-slate-300"
                     >
                       담당자 변경
@@ -151,6 +238,15 @@ export default function AdminPage() {
         )}
       </section>
 
+      <div className="mt-6">{teamPanel}</div>
+
+      <p className="mt-8 text-center">
+        <button onClick={() => seed(true)} disabled={seeding} className="text-xs text-slate-400 underline hover:text-slate-600">
+          {seeding ? "다시 넣는 중…" : "우리 팀 샘플 다시 넣기"}
+        </button>
+      </p>
+
+      {dialogs}
       {transferFrom && (
         <TransferDialog
           from={transferFrom}

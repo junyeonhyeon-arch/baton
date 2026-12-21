@@ -4,8 +4,9 @@ export type Signal = "red" | "yellow" | "green";
 
 export const STAGES: Stage[] = ["상담", "샘플", "견적", "계약"];
 
+// 가입판: 사람 id는 로그인 계정 id(uuid 문자열)입니다.
 export type Staff = {
-  id: number;
+  id: string;
   name: string;
   role: Role;
   status: "active" | "leaving";
@@ -15,8 +16,8 @@ export type Company = {
   id: number;
   name: string;
   product: string;
-  ownerId: number;
-  previousOwnerId: number | null;
+  ownerId: string;
+  previousOwnerId: string | null;
   stage: Stage;
   nextAction: string;
   caution: string;
@@ -28,7 +29,7 @@ export type Company = {
 export type Activity = {
   id: number;
   companyId: number;
-  authorId: number;
+  authorId: string;
   content: string;
   stageAfter: Stage;
   nextAction: string;

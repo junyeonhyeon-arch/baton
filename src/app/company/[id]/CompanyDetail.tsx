@@ -4,34 +4,37 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { addActivity, fetchActivities, fetchCompany, fetchStaff } from "@/lib/data";
-import { isOffline } from "@/lib/supabase";
 import { useLoad } from "@/lib/useLoad";
-import { useCurrentUserId } from "@/lib/currentUser";
+import { useMe } from "@/lib/me";
+import { authMessage } from "@/lib/auth";
 import { STAGES, type Activity, type Company, type Stage } from "@/lib/types";
-import { ErrorBox, HandoverBadge, Loading, NeedUser, SignalDot, StageBadge } from "@/components/ui";
+import { ErrorBox, HandoverBadge, Loading, SignalDot, StageBadge } from "@/components/ui";
 
 // 화면 ③ 고객사 상세 본문 (클라이언트). useParams 때문에 page.tsx에서 Suspense로 감쌉니다.
 export default function CompanyDetail() {
   const { id } = useParams<{ id: string }>();
   const companyId = Number(id);
-  const userId = useCurrentUserId();
+  const me = useMe();
+  const user = me.profile;
   const { data, error, loading, reload } = useLoad(
     () =>
-      Promise.all([fetchCompany(companyId), fetchActivities(companyId), fetchStaff()]).then(
-        ([company, activities, staff]) => ({ company, activities, staff }),
-      ),
-    `company-${companyId}`,
+      user
+        ? Promise.all([fetchCompany(companyId), fetchActivities(companyId), fetchStaff()]).then(
+            ([company, activities, staff]) => ({ company, activities, staff }),
+          )
+        : Promise.resolve(null),
+    `company-${companyId}-${user?.id ?? "none"}`,
   );
 
-  if (userId === null) return <NeedUser />;
-  if (loading && !data) return <Loading />;
+  if (me.error) return <ErrorBox message={me.error} onRetry={me.retry} />;
+  if (!user || (loading && !data)) return <Loading />;
   if (error && !data) return <ErrorBox message="고객사 정보를 불러오지 못했어요." onRetry={reload} />;
   if (!data) return null;
 
-  const isManager = data.staff.find((s) => s.id === userId)?.role === "manager";
+  const isManager = user.role === "manager";
   const backHref = isManager ? "/admin" : "/my";
   const { company, activities, staff } = data;
-  const nameOf = (sid: number | null) => staff.find((s) => s.id === sid)?.name ?? "알 수 없음";
+  const nameOf = (sid: string | null) => staff.find((s) => s.id === sid)?.name ?? "알 수 없음";
 
   if (!company) {
     return (
@@ -78,7 +81,13 @@ export default function CompanyDetail() {
 
       <AiSummary key={activities.length} companyId={company.id} activities={activities} nameOf={nameOf} />
 
-      <ActivityForm company={company} authorId={userId} onSaved={reload} />
+      {company.ownerId === user.id || isManager ? (
+        <ActivityForm company={company} onSaved={reload} />
+      ) : (
+        <p className="mt-5 rounded-xl border border-dashed border-navy-100 bg-white p-4 text-center text-sm text-slate-500">
+          담당자만 기록을 남길 수 있어요.
+        </p>
+      )}
 
       {/* 타임라인 (F3) */}
       <section className="mt-5">
@@ -124,7 +133,7 @@ function formatDate(iso: string) {
 }
 
 // 기록 추가 폼 (F3)
-function ActivityForm({ company, authorId, onSaved }: { company: Company; authorId: number; onSaved: () => void }) {
+function ActivityForm({ company, onSaved }: { company: Company; onSaved: () => void }) {
   const [content, setContent] = useState("");
   const [stage, setStage] = useState<Stage>(company.stage);
   const [nextAction, setNextAction] = useState("");
@@ -140,14 +149,23 @@ function ActivityForm({ company, authorId, onSaved }: { company: Company; author
     setSaving(true);
     setMessage(null);
     try {
-      await addActivity({ companyId: company.id, authorId, content: content.trim(), stage, nextAction: nextAction.trim() });
+      await addActivity({ companyId: company.id, content: content.trim(), stage, nextAction: nextAction.trim() });
       setMessage({ ok: true, text: "저장했어요. 요약과 타임라인에 바로 반영됐어요." });
       setContent("");
       setNextAction("");
       onSaved();
     } catch (err) {
       console.error(err);
-      setMessage({ ok: false, text: "저장하지 못했어요. 입력한 내용은 그대로 있으니 다시 눌러 주세요." });
+      const msg = (err as { message?: string })?.message;
+      setMessage({
+        ok: false,
+        text:
+          msg === "owner_only"
+            ? "담당자만 기록을 남길 수 있어요."
+            : msg === "manager_only"
+              ? authMessage(err)
+              : "저장하지 못했어요. 입력한 내용은 그대로 있으니 다시 눌러 주세요.",
+      });
     } finally {
       setSaving(false);
     }
@@ -156,7 +174,6 @@ function ActivityForm({ company, authorId, onSaved }: { company: Company; author
   return (
     <form onSubmit={save} className="mt-5 rounded-xl border border-navy-100 bg-white p-4">
       <h2 className="text-sm font-semibold text-navy-900">기록 남기기</h2>
-      {isOffline && <p className="mt-1 text-xs text-amber-700">오프라인 모드에서는 저장되지 않아요.</p>}
       <textarea
         value={content}
         onChange={(e) => setContent(e.target.value)}
@@ -203,7 +220,7 @@ function AiSummary({
 }: {
   companyId: number;
   activities: Activity[];
-  nameOf: (id: number | null) => string;
+  nameOf: (id: string | null) => string;
 }) {
   const [state, setState] = useState<
     { kind: "idle" } | { kind: "loading" } | { kind: "ai"; lines: string[] } | { kind: "rule"; lines: string[] }

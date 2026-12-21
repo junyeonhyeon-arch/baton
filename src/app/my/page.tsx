@@ -1,30 +1,29 @@
 "use client";
 
 import { useState } from "react";
-import { fetchCompanies, fetchStaff } from "@/lib/data";
+import { fetchCompanies } from "@/lib/data";
 import { useLoad } from "@/lib/useLoad";
-import { useCurrentUserId } from "@/lib/currentUser";
+import { useMe } from "@/lib/me";
 import { SIGNAL_EMOJI, SIGNAL_ORDER, STAGES, signalOf, type Signal, type Stage } from "@/lib/types";
-import { CompanyCard, Empty, ErrorBox, Loading, NeedUser, PageTitle } from "@/components/ui";
+import { CompanyCard, Empty, ErrorBox, Loading, PageTitle } from "@/components/ui";
 
 // 화면 ② 내 고객사 목록
 export default function MyCompaniesPage() {
-  const userId = useCurrentUserId();
+  const me = useMe();
+  const user = me.profile;
+  // 로그인한 사람의 팀 고객사만 데이터베이스가 돌려줍니다 (RLS)
   const { data, error, loading, reload } = useLoad(
-    () => Promise.all([fetchStaff(), fetchCompanies()]).then(([staff, companies]) => ({ staff, companies })),
-    "my",
+    () => (user ? fetchCompanies().then((companies) => ({ companies })) : Promise.resolve(null)),
+    `my-${user?.id ?? "none"}`,
   );
   // N3 검색·필터
   const [query, setQuery] = useState("");
   const [signal, setSignal] = useState<Signal | null>(null);
   const [stage, setStage] = useState<Stage | "">("");
 
-  if (userId === null) return <NeedUser />;
-  if (loading) return <Loading />;
+  if (me.error) return <ErrorBox message={me.error} onRetry={me.retry} />;
+  if (!user || loading) return <Loading />;
   if (error || !data) return <ErrorBox message="고객사를 불러오지 못했어요. 잠시 후 다시 시도해 주세요." onRetry={reload} />;
-
-  const user = data.staff.find((s) => s.id === userId);
-  if (!user) return <NeedUser />;
 
   // 새로 받은 고객사 먼저, 그다음 빨강 → 노랑 → 초록
   const mine = data.companies
