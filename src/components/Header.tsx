@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { signOut, useSession } from "@/lib/auth";
+import { useMyProfile } from "@/lib/team";
 
 // 로그인 없이 볼 수 있는 화면 (PRD-auth 6장)
 const PUBLIC_PATHS = ["/", "/about"];
@@ -12,7 +13,8 @@ export default function Header() {
   const router = useRouter();
   const pathname = usePathname();
   const session = useSession();
-  const name = (session?.user.user_metadata?.name as string | undefined) || session?.user.email;
+  const { profile } = useMyProfile(session === undefined ? undefined : (session?.user.id ?? null));
+  const name = profile?.name || (session?.user.user_metadata?.name as string | undefined) || session?.user.email;
 
   // 로그인하지 않고 다른 화면 주소로 들어오면 로그인 화면으로 보냅니다.
   useEffect(() => {
@@ -29,7 +31,11 @@ export default function Header() {
         </Link>
         {session ? (
           <div className="flex min-w-0 items-center gap-2 text-sm">
-            <b className="truncate text-navy-900">{name}</b>
+            <span className="min-w-0 truncate text-slate-600">
+              {profile?.teamName && <span className="mr-1 hidden text-xs sm:inline">{profile.teamName} ·</span>}
+              <b className="text-navy-900">{name}</b>
+              {profile && <span className="ml-1 text-xs">({profile.role === "manager" ? "관리자" : "직원"})</span>}
+            </span>
             <button
               onClick={async () => {
                 await signOut();

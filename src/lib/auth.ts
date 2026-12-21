@@ -47,7 +47,7 @@ export async function signIn(email: string, password: string) {
   if (error) throw error;
 }
 
-// 가입. 이름은 계정 정보(user_metadata)에 함께 저장합니다. 팀 만들기·합류는 3단계에서 연결합니다.
+// 가입. 이름은 계정 정보(user_metadata)에도 남깁니다. 팀 만들기·합류는 가입 직후 team.ts의 함수로 합니다.
 export async function signUp(email: string, password: string, name: string) {
   const { data, error } = await db().auth.signUp({
     email: email.trim(),
@@ -66,8 +66,16 @@ export async function signOut() {
 
 // Supabase 오류를 화면 문구로 바꿉니다 (PRD-auth 6장).
 export function authMessage(e: unknown): string {
-  const code = (e as AuthError & { code?: string })?.code;
+  const err = e as AuthError & { code?: string; message?: string };
+  // 데이터베이스 함수가 보낸 오류는 message에 담겨 옵니다.
+  const code = ["invalid_invite_code", "already_in_team", "manager_only"].includes(err?.message ?? "") ? err.message : err?.code;
   switch (code) {
+    case "invalid_invite_code":
+      return "초대 코드를 다시 확인해 주세요.";
+    case "already_in_team":
+      return "이미 팀에 들어가 있어요. 새로고침해 주세요.";
+    case "manager_only":
+      return "관리자만 할 수 있어요.";
     case "invalid_credentials":
       return "이메일 또는 비밀번호가 맞지 않아요.";
     case "user_already_exists":
