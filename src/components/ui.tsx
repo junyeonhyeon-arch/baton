@@ -16,8 +16,28 @@ export function SignalDot({ daysAgo }: { daysAgo: number }) {
   return <span aria-label={signalOf(daysAgo)}>{SIGNAL_EMOJI[signalOf(daysAgo)]}</span>;
 }
 
-export function NewBadge() {
-  return <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">새로 받음</span>;
+// N2 첫 연락 체크: 넘겨받고 7일 안에 첫 기록을 남기면 '인수 완료'
+export function NewBadge({ daysLeft }: { daysLeft?: number | null }) {
+  const late = daysLeft != null && daysLeft < 0;
+  const label = daysLeft == null ? "" : late ? ` · ${-daysLeft}일 지남` : daysLeft === 0 ? " · 오늘까지" : ` · ${daysLeft}일 남음`;
+  return (
+    <span
+      className={`rounded-full px-2 py-0.5 text-xs font-medium ${late ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-800"}`}
+      title="넘겨받고 7일 안에 첫 기록을 남겨 주세요"
+    >
+      새로 받음{label}
+    </span>
+  );
+}
+
+export function DoneBadge() {
+  return <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">인수 완료</span>;
+}
+
+export function HandoverBadge({ company }: { company: Company }) {
+  if (company.isNewHandover) return <NewBadge daysLeft={company.handoverDaysLeft} />;
+  if (company.previousOwnerId !== null) return <DoneBadge />;
+  return null;
 }
 
 export function CompanyCard({ company }: { company: Company }) {
@@ -33,7 +53,7 @@ export function CompanyCard({ company }: { company: Company }) {
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold text-navy-900">{company.name}</span>
           <StageBadge stage={company.stage} />
-          {company.isNewHandover && <NewBadge />}
+          <HandoverBadge company={company} />
         </div>
         <p className="mt-0.5 truncate text-xs text-slate-400">{company.product}</p>
         <p className="mt-0.5 line-clamp-2 text-sm text-slate-600">→ {company.nextAction || "다음 할 일 없음"}</p>

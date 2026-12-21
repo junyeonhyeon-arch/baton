@@ -22,6 +22,7 @@ export type Company = {
   caution: string;
   daysAgo: number;
   isNewHandover: boolean;
+  handoverDaysLeft: number | null; // 넘겨받은 뒤 첫 기록까지 남은 일수 (N2)
 };
 
 export type Activity = {

@@ -13,6 +13,7 @@ type CompanyRow = {
   caution: string;
   last_activity_at: string;
   is_new_handover: boolean;
+  handed_over_at: string | null;
 };
 
 type ActivityRow = {
@@ -26,6 +27,7 @@ type ActivityRow = {
 };
 
 const DAY = 86_400_000;
+const HANDOVER_DAYS = 7; // N2: 넘겨받고 7일 안에 첫 기록
 
 function toCompany(r: CompanyRow): Company {
   return {
@@ -39,6 +41,9 @@ function toCompany(r: CompanyRow): Company {
     caution: r.caution,
     daysAgo: Math.max(0, Math.floor((Date.now() - new Date(r.last_activity_at).getTime()) / DAY)),
     isNewHandover: r.is_new_handover,
+    handoverDaysLeft: r.handed_over_at
+      ? HANDOVER_DAYS - Math.floor((Date.now() - new Date(r.handed_over_at).getTime()) / DAY)
+      : null,
   };
 }
 

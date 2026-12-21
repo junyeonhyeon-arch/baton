@@ -7,8 +7,8 @@ import { addActivity, fetchActivities, fetchCompany, fetchStaff } from "@/lib/da
 import { isOffline } from "@/lib/supabase";
 import { useLoad } from "@/lib/useLoad";
 import { useCurrentUserId } from "@/lib/currentUser";
-import { STAGES, type Company, type Stage } from "@/lib/types";
-import { ErrorBox, Loading, NeedUser, NewBadge, SignalDot, StageBadge } from "@/components/ui";
+import { STAGES, type Activity, type Company, type Stage } from "@/lib/types";
+import { ErrorBox, HandoverBadge, Loading, NeedUser, SignalDot, StageBadge } from "@/components/ui";
 
 // 화면 ③ 고객사 상세 본문 (클라이언트). useParams 때문에 page.tsx에서 Suspense로 감쌉니다.
 export default function CompanyDetail() {
@@ -54,7 +54,7 @@ export default function CompanyDetail() {
         <SignalDot daysAgo={company.daysAgo} />
         <h1 className="text-2xl font-bold text-navy-900">{company.name}</h1>
         <StageBadge stage={company.stage} />
-        {company.isNewHandover && <NewBadge />}
+        <HandoverBadge company={company} />
       </div>
       <p className="mt-1 text-sm text-slate-500">
         {company.product} · 담당 {nameOf(company.ownerId)} · 마지막 기록{" "}
@@ -75,6 +75,8 @@ export default function CompanyDetail() {
           <Row label="주의점" value={company.caution || "없음"} />
         </dl>
       </section>
+
+      <AiSummary key={activities.length} companyId={company.id} activities={activities} nameOf={nameOf} />
 
       <ActivityForm company={company} authorId={userId} onSaved={reload} />
 
@@ -190,5 +192,73 @@ function ActivityForm({ company, authorId, onSaved }: { company: Company; author
       </button>
       {message && <p className={`mt-2 text-center text-sm ${message.ok ? "text-emerald-700" : "text-rose-700"}`}>{message.text}</p>}
     </form>
+  );
+}
+
+// N1 3줄 요약: AI 요약을 먼저 시도하고, 키가 없거나 실패하면 최근 기록 3개로 대신 보여 줍니다.
+function AiSummary({
+  companyId,
+  activities,
+  nameOf,
+}: {
+  companyId: number;
+  activities: Activity[];
+  nameOf: (id: number | null) => string;
+}) {
+  const [state, setState] = useState<
+    { kind: "idle" } | { kind: "loading" } | { kind: "ai"; lines: string[] } | { kind: "rule"; lines: string[] }
+  >({ kind: "idle" });
+
+  if (activities.length === 0) return null;
+
+  const ruleLines = () =>
+    activities.slice(0, 3).map((a) => `${formatDate(a.createdAt)} ${nameOf(a.authorId)}: ${a.content}`);
+
+  async function run() {
+    setState({ kind: "loading" });
+    try {
+      const res = await fetch("/api/summary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ companyId }),
+      });
+      const json = (await res.json()) as { ok: boolean; lines?: string[] };
+      if (json.ok && json.lines?.length) return setState({ kind: "ai", lines: json.lines });
+    } catch (e) {
+      console.error(e);
+    }
+    setState({ kind: "rule", lines: ruleLines() });
+  }
+
+  return (
+    <section className="mt-3 rounded-xl border border-navy-100 bg-white p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-navy-900">3줄 요약</h2>
+        <button
+          onClick={run}
+          disabled={state.kind === "loading"}
+          className="rounded-lg border border-navy-600 px-2.5 py-1 text-xs font-medium text-navy-700 hover:bg-navy-50 disabled:opacity-50"
+        >
+          {state.kind === "loading" ? "요약 중…" : state.kind === "idle" ? "요약 보기" : "다시 요약"}
+        </button>
+      </div>
+      {(state.kind === "ai" || state.kind === "rule") && (
+        <>
+          <ul className="mt-2 space-y-1 text-sm">
+            {state.lines.map((l, i) => (
+              <li key={i} className="flex gap-2">
+                <span className="text-navy-600">{i + 1}.</span>
+                <span>{l}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-slate-400">
+            {state.kind === "ai"
+              ? "AI가 기록을 읽고 만든 요약이에요. 원문은 아래 타임라인에서 확인하세요."
+              : "AI 요약을 쓸 수 없어 최근 기록 3개를 보여 드려요."}
+          </p>
+        </>
+      )}
+    </section>
   );
 }

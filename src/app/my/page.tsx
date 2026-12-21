@@ -1,9 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { fetchCompanies, fetchStaff } from "@/lib/data";
 import { useLoad } from "@/lib/useLoad";
 import { useCurrentUserId } from "@/lib/currentUser";
-import { SIGNAL_ORDER, signalOf, type Signal } from "@/lib/types";
+import { SIGNAL_EMOJI, SIGNAL_ORDER, STAGES, signalOf, type Signal, type Stage } from "@/lib/types";
 import { CompanyCard, Empty, ErrorBox, Loading, NeedUser, PageTitle } from "@/components/ui";
 
 // 화면 ② 내 고객사 목록
@@ -13,6 +14,10 @@ export default function MyCompaniesPage() {
     () => Promise.all([fetchStaff(), fetchCompanies()]).then(([staff, companies]) => ({ staff, companies })),
     "my",
   );
+  // N3 검색·필터
+  const [query, setQuery] = useState("");
+  const [signal, setSignal] = useState<Signal | null>(null);
+  const [stage, setStage] = useState<Stage | "">("");
 
   if (userId === null) return <NeedUser />;
   if (loading) return <Loading />;
@@ -31,26 +36,81 @@ export default function MyCompaniesPage() {
         b.daysAgo - a.daysAgo,
     );
   const count = (s: Signal) => mine.filter((c) => signalOf(c.daysAgo) === s).length;
+  const q = query.trim().toLowerCase();
+  const shown = mine.filter(
+    (c) =>
+      (!q || `${c.name} ${c.product} ${c.stage} ${c.nextAction} ${c.caution}`.toLowerCase().includes(q)) &&
+      (!signal || signalOf(c.daysAgo) === signal) &&
+      (!stage || c.stage === stage),
+  );
+  const filtering = q !== "" || signal !== null || stage !== "";
 
   return (
     <div>
       <PageTitle title={`${user.name} 님의 고객사 ${mine.length}곳`} sub="급한 고객사(빨강)부터 보여 드려요" />
-      <div className="mb-4 flex gap-4 text-sm">
-        <span>🔴 {count("red")}</span>
-        <span>🟡 {count("yellow")}</span>
-        <span>🟢 {count("green")}</span>
-      </div>
-
       {mine.length === 0 ? (
         <Empty>아직 맡은 고객사가 없어요. 관리자에게 배정을 요청하세요.</Empty>
       ) : (
-        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {mine.map((c) => (
-            <li key={c.id}>
-              <CompanyCard company={c} />
-            </li>
-          ))}
-        </ul>
+        <>
+          <div className="mb-4 space-y-2">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="고객사·품목·단계·할 일로 찾기"
+              className="w-full rounded-lg border border-navy-100 bg-white px-3 py-2 text-base focus:border-navy-600 focus:outline-none sm:text-sm"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              {(["red", "yellow", "green"] as const).map((s) => (
+                <button
+                  key={s}
+                  onClick={() => setSignal(signal === s ? null : s)}
+                  aria-pressed={signal === s}
+                  className={`rounded-full border px-3 py-1 text-sm ${
+                    signal === s ? "border-navy-700 bg-navy-700 text-white" : "border-navy-100 bg-white text-slate-700"
+                  }`}
+                >
+                  {SIGNAL_EMOJI[s]} {count(s)}
+                </button>
+              ))}
+              <select
+                value={stage}
+                onChange={(e) => setStage(e.target.value as Stage | "")}
+                aria-label="단계로 거르기"
+                className="rounded-full border border-navy-100 bg-white px-3 py-1 text-base sm:text-sm"
+              >
+                <option value="">모든 단계</option>
+                {STAGES.map((st) => (
+                  <option key={st}>{st}</option>
+                ))}
+              </select>
+              {filtering && (
+                <button
+                  onClick={() => {
+                    setQuery("");
+                    setSignal(null);
+                    setStage("");
+                  }}
+                  className="text-sm text-navy-600 underline-offset-2 hover:underline"
+                >
+                  필터 지우기
+                </button>
+              )}
+            </div>
+          </div>
+
+          {shown.length === 0 ? (
+            <Empty>조건에 맞는 고객사가 없어요.</Empty>
+          ) : (
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {shown.map((c) => (
+                <li key={c.id}>
+                  <CompanyCard company={c} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </div>
   );

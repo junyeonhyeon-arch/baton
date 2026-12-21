@@ -10,7 +10,7 @@ export const STAFF: Staff[] = [
   { id: 5, name: "강도윤", role: "manager", status: "active" },
 ];
 
-const base = { previousOwnerId: null, isNewHandover: false };
+const base = { previousOwnerId: null, isNewHandover: false, handoverDaysLeft: null };
 
 export const COMPANIES: Company[] = [
   { ...base, id: 1, name: "ㄱ코스메틱", product: "기초화장품", ownerId: 1, stage: "샘플", nextAction: "바이어 피드백 요청", caution: "가격 재협상 언급", daysAgo: 18 },

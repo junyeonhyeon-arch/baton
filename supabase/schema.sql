@@ -22,6 +22,7 @@ create table public.companies (
   caution text not null default '',
   last_activity_at timestamptz not null default now(),
   is_new_handover boolean not null default false,
+  handed_over_at timestamptz,                -- 마지막으로 넘겨받은 시각 (N2 첫 연락 체크)
   created_at timestamptz not null default now()
 );
 create index companies_owner_id_idx on public.companies (owner_id);
@@ -175,7 +176,8 @@ begin
   update public.companies
      set previous_owner_id = owner_id,
          owner_id = p_to_staff_id,
-         is_new_handover = true
+         is_new_handover = true,
+         handed_over_at = now()
    where id = any (p_company_ids)
      and owner_id = p_from_staff_id;
   get diagnostics v_count = row_count;
