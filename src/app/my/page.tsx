@@ -6,9 +6,11 @@ import { useLoad } from "@/lib/useLoad";
 import { useMe } from "@/lib/me";
 import { SIGNAL_EMOJI, SIGNAL_ORDER, STAGES, signalOf, type Signal, type Stage } from "@/lib/types";
 import { CompanyCard, Empty, ErrorBox, Loading, PageTitle } from "@/components/ui";
+import { useT } from "@/lib/i18n";
 
 // 화면 ② 내 고객사 목록
 export default function MyCompaniesPage() {
+  const t = useT();
   const me = useMe();
   const user = me.profile;
   // 로그인한 사람의 팀 고객사만 데이터베이스가 돌려줍니다 (RLS)
@@ -23,7 +25,7 @@ export default function MyCompaniesPage() {
 
   if (me.error) return <ErrorBox message={me.error} onRetry={me.retry} />;
   if (!user || loading) return <Loading />;
-  if (error || !data) return <ErrorBox message="고객사를 불러오지 못했어요. 잠시 후 다시 시도해 주세요." onRetry={reload} />;
+  if (error || !data) return <ErrorBox message={t("my_loadErr")} onRetry={reload} />;
 
   // 새로 받은 고객사 먼저, 그다음 빨강 → 노랑 → 초록
   const mine = data.companies
@@ -38,7 +40,7 @@ export default function MyCompaniesPage() {
   const q = query.trim().toLowerCase();
   const shown = mine.filter(
     (c) =>
-      (!q || `${c.name} ${c.product} ${c.stage} ${c.nextAction} ${c.caution}`.toLowerCase().includes(q)) &&
+      (!q || `${c.name} ${c.product} ${c.stage} ${t.stage(c.stage)} ${c.nextAction} ${c.caution}`.toLowerCase().includes(q)) &&
       (!signal || signalOf(c.daysAgo) === signal) &&
       (!stage || c.stage === stage),
   );
@@ -46,9 +48,9 @@ export default function MyCompaniesPage() {
 
   return (
     <div>
-      <PageTitle title={`${user.name} 님의 고객사 ${mine.length}곳`} sub="급한 고객사(빨강)부터 보여 드려요" />
+      <PageTitle title={t("my_title", { name: user.name, n: mine.length })} sub={t("my_sub")} />
       {mine.length === 0 ? (
-        <Empty>아직 맡은 고객사가 없어요. 관리자에게 배정을 요청하세요.</Empty>
+        <Empty>{t("my_empty")}</Empty>
       ) : (
         <>
           <div className="mb-4 space-y-2">
@@ -56,7 +58,7 @@ export default function MyCompaniesPage() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="고객사·품목·단계·할 일로 찾기"
+              placeholder={t("my_search")}
               className="w-full rounded-lg border border-navy-100 bg-white px-3 py-2 text-base focus:border-navy-600 focus:outline-none sm:text-sm"
             />
             <div className="flex flex-wrap items-center gap-2">
@@ -75,12 +77,14 @@ export default function MyCompaniesPage() {
               <select
                 value={stage}
                 onChange={(e) => setStage(e.target.value as Stage | "")}
-                aria-label="단계로 거르기"
+                aria-label={t("my_stageFilter")}
                 className="rounded-full border border-navy-100 bg-white px-3 py-1 text-base sm:text-sm"
               >
-                <option value="">모든 단계</option>
+                <option value="">{t("my_allStages")}</option>
                 {STAGES.map((st) => (
-                  <option key={st}>{st}</option>
+                  <option key={st} value={st}>
+                    {t.stage(st)}
+                  </option>
                 ))}
               </select>
               {filtering && (
@@ -92,14 +96,14 @@ export default function MyCompaniesPage() {
                   }}
                   className="text-sm text-navy-600 underline-offset-2 hover:underline"
                 >
-                  필터 지우기
+                  {t("my_clear")}
                 </button>
               )}
             </div>
           </div>
 
           {shown.length === 0 ? (
-            <Empty>조건에 맞는 고객사가 없어요.</Empty>
+            <Empty>{t("my_noMatch")}</Empty>
           ) : (
             <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {shown.map((c) => (

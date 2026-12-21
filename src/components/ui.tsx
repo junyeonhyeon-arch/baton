@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useT } from "@/lib/i18n";
 import { type Company, type Stage, SIGNAL_EMOJI, signalOf } from "@/lib/types";
 
 const STAGE_STYLE: Record<Stage, string> = {
@@ -9,7 +12,8 @@ const STAGE_STYLE: Record<Stage, string> = {
 };
 
 export function StageBadge({ stage }: { stage: Stage }) {
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STAGE_STYLE[stage]}`}>{stage}</span>;
+  const t = useT();
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STAGE_STYLE[stage]}`}>{t.stage(stage)}</span>;
 }
 
 export function SignalDot({ daysAgo }: { daysAgo: number }) {
@@ -18,20 +22,23 @@ export function SignalDot({ daysAgo }: { daysAgo: number }) {
 
 // N2 첫 연락 체크: 넘겨받고 7일 안에 첫 기록을 남기면 '인수 완료'
 export function NewBadge({ daysLeft }: { daysLeft?: number | null }) {
+  const t = useT();
   const late = daysLeft != null && daysLeft < 0;
-  const label = daysLeft == null ? "" : late ? ` · ${-daysLeft}일 지남` : daysLeft === 0 ? " · 오늘까지" : ` · ${daysLeft}일 남음`;
+  const label =
+    daysLeft == null ? t("newLeft", { n: 7 }) : late ? t("newLate", { n: -daysLeft }) : daysLeft === 0 ? t("newToday") : t("newLeft", { n: daysLeft });
   return (
     <span
       className={`rounded-full px-2 py-0.5 text-xs font-medium ${late ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-800"}`}
-      title="넘겨받고 7일 안에 첫 기록을 남겨 주세요"
+      title={t("newHint")}
     >
-      새로 받음{label}
+      {label}
     </span>
   );
 }
 
 export function DoneBadge() {
-  return <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">인수 완료</span>;
+  const t = useT();
+  return <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">{t("handoverDone")}</span>;
 }
 
 export function HandoverBadge({ company }: { company: Company }) {
@@ -41,6 +48,7 @@ export function HandoverBadge({ company }: { company: Company }) {
 }
 
 export function CompanyCard({ company }: { company: Company }) {
+  const t = useT();
   return (
     <Link
       href={`/company/${company.id}`}
@@ -56,9 +64,9 @@ export function CompanyCard({ company }: { company: Company }) {
           <HandoverBadge company={company} />
         </div>
         <p className="mt-0.5 truncate text-xs text-slate-400">{company.product}</p>
-        <p className="mt-0.5 line-clamp-2 text-sm text-slate-600">→ {company.nextAction || "다음 할 일 없음"}</p>
+        <p className="mt-0.5 line-clamp-2 text-sm text-slate-600">{t.dir === "rtl" ? "←" : "→"} {company.nextAction || t("noNextAction")}</p>
       </div>
-      <span className="shrink-0 text-xs text-slate-400">{company.daysAgo === 0 ? "오늘" : `${company.daysAgo}일 전`}</span>
+      <span className="shrink-0 text-xs text-slate-400">{t.ago(company.daysAgo)}</span>
     </Link>
   );
 }
@@ -73,15 +81,17 @@ export function PageTitle({ title, sub }: { title: string; sub?: string }) {
 }
 
 export function Loading() {
-  return <p className="py-10 text-center text-sm text-slate-400">불러오는 중…</p>;
+  const t = useT();
+  return <p className="py-10 text-center text-sm text-slate-400">{t("loading")}</p>;
 }
 
 export function ErrorBox({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const t = useT();
   return (
     <div className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-center text-sm text-rose-800">
-      <p>{message}</p>
+      <p>{t.any(message)}</p>
       <button onClick={onRetry} className="mt-3 rounded-lg bg-rose-600 px-4 py-2 font-semibold text-white">
-        다시 시도
+        {t("retry")}
       </button>
     </div>
   );

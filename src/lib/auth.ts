@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import type { AuthError, Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import type { MsgKey } from "./i18n/ko";
 
 // 로그인 상태 (가입판). Supabase Auth가 브라우저에 저장한 세션을 읽고, 바뀔 때마다 화면에 알립니다.
 // undefined = 아직 확인 중, null = 로그인 안 함
@@ -64,35 +65,35 @@ export async function signOut() {
   await db().auth.signOut();
 }
 
-// Supabase 오류를 화면 문구로 바꿉니다 (PRD-auth 6장).
-export function authMessage(e: unknown): string {
+// Supabase 오류를 화면 문구 키로 바꿉니다 (PRD-auth 6장). 화면에서 t(키)로 고른 언어의 문장이 됩니다.
+export function authMessage(e: unknown): MsgKey {
   const err = e as AuthError & { code?: string; message?: string };
   // 데이터베이스 함수가 보낸 오류는 message에 담겨 옵니다.
   const code = ["invalid_invite_code", "already_in_team", "manager_only"].includes(err?.message ?? "") ? err.message : err?.code;
   switch (code) {
     case "invalid_invite_code":
-      return "초대 코드를 다시 확인해 주세요.";
+      return "err_invalidCode";
     case "already_in_team":
-      return "이미 팀에 들어가 있어요. 새로고침해 주세요.";
+      return "err_alreadyInTeam";
     case "manager_only":
-      return "관리자만 할 수 있어요.";
+      return "err_managerOnly";
     case "invalid_credentials":
-      return "이메일 또는 비밀번호가 맞지 않아요.";
+      return "err_credentials";
     case "user_already_exists":
     case "email_exists":
-      return "이미 가입된 이메일이에요. 로그인해 주세요.";
+      return "err_emailExists";
     case "weak_password":
-      return "비밀번호는 6자 이상으로 정해 주세요.";
+      return "err_weakPassword";
     case "email_address_invalid":
     case "validation_failed":
-      return "이메일 주소를 다시 확인해 주세요.";
+      return "err_email";
     case "email_confirmation_required":
     case "email_not_confirmed":
-      return "메일 인증이 켜져 있어 바로 들어갈 수 없어요. 관리자에게 문의해 주세요.";
+      return "err_emailConfirm";
     case "over_request_rate_limit":
     case "over_email_send_rate_limit":
-      return "요청이 너무 많아요. 잠시 후 다시 시도해 주세요.";
+      return "err_rateLimit";
     default:
-      return "연결이 불안정해요. 잠시 후 다시 시도해 주세요.";
+      return "err_network";
   }
 }

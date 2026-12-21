@@ -77,7 +77,7 @@ export async function refreshProfile(userId: string | null) {
     state = { userId, profile, error: null };
   } catch (e) {
     console.error(e);
-    state = { userId, profile: state.profile, error: "팀 정보를 불러오지 못했어요." };
+    state = { userId, profile: state.profile, error: "err_teamLoad" };
   }
   emit();
 }

@@ -6,13 +6,15 @@ import { useEffect, useState } from "react";
 import { authMessage, signIn, signUp, useSession } from "@/lib/auth";
 import { checkInviteCode, createTeam, joinTeam, refreshProfile, useMyProfile, type Profile } from "@/lib/team";
 import { ErrorBox, Loading } from "@/components/ui";
+import { useT } from "@/lib/i18n";
+import type { MsgKey } from "@/lib/i18n/ko";
 
 type Tab = "login" | "manager" | "staff";
 
-const TABS: { key: Tab; label: string }[] = [
-  { key: "login", label: "로그인" },
-  { key: "manager", label: "관리자로 시작하기" },
-  { key: "staff", label: "초대 코드로 가입" },
+const TABS: { key: Tab; label: MsgKey }[] = [
+  { key: "login", label: "tab_login" },
+  { key: "manager", label: "tab_manager" },
+  { key: "staff", label: "tab_staff" },
 ];
 
 const input =
@@ -24,6 +26,7 @@ const validCode = (c: string) => /^[A-Za-z0-9]{6}$/.test(c.trim());
 
 // 가입판 화면 ① 로그인·가입
 export default function StartPage() {
+  const t = useT();
   const session = useSession();
   const userId = session === undefined ? undefined : (session?.user.id ?? null);
   const { profile, error, refresh } = useMyProfile(userId);
@@ -39,11 +42,11 @@ export default function StartPage() {
   return (
     <div className="mx-auto max-w-md">
       <div className="mb-6 text-center">
-        <p className="text-sm font-medium text-navy-600">고객사 인수인계 보드 · 가입판</p>
+        <p className="text-sm font-medium text-navy-600">{t("start_kicker")}</p>
         <h1 className="mt-2 text-2xl font-bold leading-snug text-navy-900 sm:text-3xl">
-          사람은 바뀌어도,
+          {t("start_title1")}
           <br />
-          바통은 떨어뜨리지 않습니다
+          {t("start_title2")}
         </h1>
       </div>
 
@@ -51,11 +54,11 @@ export default function StartPage() {
 
       <p className="mt-6 text-center text-sm">
         <Link href="/about" className="text-navy-600 hover:underline">
-          이 앱이 왜 필요한가요? →
+          {t("start_why")}
         </Link>
       </p>
       <p className="mt-2 text-center text-xs text-slate-400">
-        발표용 시연판:{" "}
+        {t("start_demo")}{" "}
         <a href="https://baton-black.vercel.app" className="underline">
           baton-black.vercel.app
         </a>
@@ -75,19 +78,20 @@ function GoHome({ profile }: { profile: Profile }) {
 
 // 가입은 됐지만 팀이 아직 없는 계정 (예: 가입 직후 연결이 끊긴 경우)
 function ConnectTeam({ defaultName, userId }: { defaultName: string; userId: string }) {
+  const t = useT();
   const [mode, setMode] = useState<"manager" | "staff">("staff");
   const [name, setName] = useState(defaultName);
   const [teamName, setTeamName] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MsgKey | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!name.trim()) return setError("이름을 적어 주세요.");
-    if (mode === "manager" && !teamName.trim()) return setError("무역관(팀) 이름을 적어 주세요.");
-    if (mode === "staff" && !validCode(code)) return setError("초대 코드를 다시 확인해 주세요.");
+    if (!name.trim()) return setError("v_name");
+    if (mode === "manager" && !teamName.trim()) return setError("v_teamName");
+    if (mode === "staff" && !validCode(code)) return setError("err_invalidCode");
     setBusy(true);
     try {
       if (mode === "manager") await createTeam(name, teamName);
@@ -103,7 +107,7 @@ function ConnectTeam({ defaultName, userId }: { defaultName: string; userId: str
 
   return (
     <form onSubmit={submit} className="space-y-3 rounded-xl border border-navy-100 bg-white p-5">
-      <p className="text-sm text-slate-600">아직 팀이 없어요. 팀을 만들거나 초대 코드로 들어가세요.</p>
+      <p className="text-sm text-slate-600">{t("connect_intro")}</p>
       <div className="grid grid-cols-2 gap-1 rounded-lg bg-navy-50 p-1">
         {(["staff", "manager"] as const).map((m) => (
           <button
@@ -112,34 +116,35 @@ function ConnectTeam({ defaultName, userId }: { defaultName: string; userId: str
             onClick={() => setMode(m)}
             className={`rounded-md py-1.5 text-sm ${mode === m ? "bg-white font-medium text-navy-900 shadow-sm" : "text-slate-500"}`}
           >
-            {m === "staff" ? "초대 코드로 들어가기" : "새 팀 만들기"}
+            {t(m === "staff" ? "connect_byCode" : "connect_newTeam")}
           </button>
         ))}
       </div>
       <label className="block text-sm">
-        <span className="text-slate-600">이름</span>
+        <span className="text-slate-600">{t("f_name")}</span>
         <input value={name} onChange={(e) => setName(e.target.value)} className={`mt-1 ${input}`} />
       </label>
       {mode === "manager" ? (
         <label className="block text-sm">
-          <span className="text-slate-600">무역관(팀) 이름</span>
-          <input value={teamName} onChange={(e) => setTeamName(e.target.value)} placeholder="예: 가상 동남아 무역관" className={`mt-1 ${input}`} />
+          <span className="text-slate-600">{t("f_teamName")}</span>
+          <input value={teamName} onChange={(e) => setTeamName(e.target.value)} placeholder={t("f_teamPh")} className={`mt-1 ${input}`} />
         </label>
       ) : (
         <label className="block text-sm">
-          <span className="text-slate-600">초대 코드 (6자리)</span>
+          <span className="text-slate-600">{t("f_code")}</span>
           <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={6} className={`mt-1 tracking-widest ${input}`} />
         </label>
       )}
-      {error && <p className="text-sm text-rose-700">{error}</p>}
+      {error && <p className="text-sm text-rose-700">{t(error)}</p>}
       <button type="submit" disabled={busy} className={primary}>
-        {busy ? "잠시만요…" : mode === "manager" ? "팀 만들기" : "팀에 들어가기"}
+        {busy ? t("wait") : t(mode === "manager" ? "btn_createTeam" : "btn_enterTeam")}
       </button>
     </form>
   );
 }
 
 function AuthForms() {
+  const t = useT();
   const [tab, setTab] = useState<Tab>("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -147,16 +152,16 @@ function AuthForms() {
   const [teamName, setTeamName] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MsgKey | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!email.trim()) return setError("이메일을 적어 주세요.");
-    if (password.length < 6) return setError("비밀번호는 6자 이상으로 정해 주세요.");
-    if (tab !== "login" && !name.trim()) return setError("이름을 적어 주세요.");
-    if (tab === "manager" && !teamName.trim()) return setError("무역관(팀) 이름을 적어 주세요.");
-    if (tab === "staff" && !validCode(code)) return setError("초대 코드를 다시 확인해 주세요.");
+    if (!email.trim()) return setError("v_email");
+    if (password.length < 6) return setError("err_weakPassword");
+    if (tab !== "login" && !name.trim()) return setError("v_name");
+    if (tab === "manager" && !teamName.trim()) return setError("v_teamName");
+    if (tab === "staff" && !validCode(code)) return setError("err_invalidCode");
     setBusy(true);
     try {
       if (tab === "login") {
@@ -164,7 +169,7 @@ function AuthForms() {
       } else {
         // 직원: 계정을 만들기 전에 코드부터 확인해서, 팀 없는 계정이 생기지 않게 합니다.
         if (tab === "staff" && !(await checkInviteCode(code))) {
-          setError("초대 코드를 다시 확인해 주세요.");
+          setError("err_invalidCode");
           return;
         }
         const session = await signUp(email, password, name);
@@ -184,20 +189,20 @@ function AuthForms() {
   return (
     <div className="rounded-xl border border-navy-100 bg-white p-5">
       <div role="tablist" className="mb-4 grid grid-cols-3 gap-1 rounded-lg bg-navy-50 p-1">
-        {TABS.map((t) => (
+        {TABS.map((tb) => (
           <button
-            key={t.key}
+            key={tb.key}
             role="tab"
-            aria-selected={tab === t.key}
+            aria-selected={tab === tb.key}
             onClick={() => {
-              setTab(t.key);
+              setTab(tb.key);
               setError(null);
             }}
             className={`rounded-md px-2 py-1.5 text-xs font-medium sm:text-sm ${
-              tab === t.key ? "bg-white text-navy-900 shadow-sm" : "text-slate-500"
+              tab === tb.key ? "bg-white text-navy-900 shadow-sm" : "text-slate-500"
             }`}
           >
-            {t.label}
+            {t(tb.label)}
           </button>
         ))}
       </div>
@@ -205,39 +210,39 @@ function AuthForms() {
       <form onSubmit={submit} className="space-y-3">
         {tab !== "login" && (
           <label className="block text-sm">
-            <span className="text-slate-600">이름</span>
+            <span className="text-slate-600">{t("f_name")}</span>
             <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" className={`mt-1 ${input}`} />
           </label>
         )}
         {tab === "manager" && (
           <label className="block text-sm">
-            <span className="text-slate-600">무역관(팀) 이름</span>
+            <span className="text-slate-600">{t("f_teamName")}</span>
             <input
               value={teamName}
               onChange={(e) => setTeamName(e.target.value)}
-              placeholder="예: 가상 동남아 무역관"
+              placeholder={t("f_teamPh")}
               className={`mt-1 ${input}`}
             />
           </label>
         )}
         {tab === "staff" && (
           <label className="block text-sm">
-            <span className="text-slate-600">초대 코드 (6자리)</span>
+            <span className="text-slate-600">{t("f_code")}</span>
             <input
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
               maxLength={6}
-              placeholder="관리자에게 받은 코드"
+              placeholder={t("f_codePh")}
               className={`mt-1 tracking-widest ${input}`}
             />
           </label>
         )}
         <label className="block text-sm">
-          <span className="text-slate-600">이메일</span>
+          <span className="text-slate-600">{t("f_email")}</span>
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" className={`mt-1 ${input}`} />
         </label>
         <label className="block text-sm">
-          <span className="text-slate-600">비밀번호 (6자 이상)</span>
+          <span className="text-slate-600">{t("f_password")}</span>
           <input
             type="password"
             value={password}
@@ -249,13 +254,13 @@ function AuthForms() {
 
         {tab !== "login" && (
           <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
-            학생 제안용 콘셉트예요. 실제 고객사 정보를 입력하지 마세요.
+            {t("noRealData")}
           </p>
         )}
-        {error && <p className="text-sm text-rose-700">{error}</p>}
+        {error && <p className="text-sm text-rose-700">{t(error)}</p>}
 
         <button type="submit" disabled={busy} className={primary}>
-          {busy ? "잠시만요…" : tab === "login" ? "로그인" : tab === "manager" ? "팀 만들고 시작하기" : "가입하고 들어가기"}
+          {busy ? t("wait") : t(tab === "login" ? "btn_login" : tab === "manager" ? "btn_createStart" : "btn_join")}
         </button>
       </form>
     </div>

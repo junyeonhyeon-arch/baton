@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { transferCompanies } from "@/lib/data";
 import type { Company, Staff } from "@/lib/types";
 import { SignalDot, StageBadge } from "./ui";
+import { Tx, useT } from "@/lib/i18n";
 
 // 담당자 변경 + 재배정 팝업 (PRD F5)
 // 처음에는 모든 고객사가 체크되어 있어 '담당자 변경'(전부 넘기기)이 되고,
@@ -21,6 +22,7 @@ export default function TransferDialog({
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
+  const t = useT();
   const receivers = staff.filter((s) => s.role === "staff" && s.id !== from.id && s.status === "active");
   const [checked, setChecked] = useState<number[]>(companies.map((c) => c.id));
   const [toId, setToId] = useState<string | null>(receivers[0]?.id ?? null);
@@ -38,21 +40,19 @@ export default function TransferDialog({
   const toName = receivers.find((r) => r.id === toId)?.name;
 
   async function submit() {
-    if (checked.length === 0) return setError("넘길 고객사를 하나 이상 골라 주세요.");
-    if (toId === null) return setError("받을 직원을 골라 주세요.");
-    if (toId === from.id) return setError("같은 사람에게는 넘길 수 없어요.");
+    if (checked.length === 0) return setError(t("tr_pickOne"));
+    if (toId === null) return setError(t("tr_pickTo"));
+    if (toId === from.id) return setError(t("tr_same"));
     setSaving(true);
     setError(null);
     try {
       const n = await transferCompanies(checked, from.id, toId);
-      onDone(`${from.name} → ${toName}: 고객사 ${n}곳을 넘겼어요. 기록과 다음 할 일은 그대로예요.`);
+      onDone(t("tr_done", { from: from.name, to: toName ?? "", n }));
     } catch (e) {
       console.error(e);
       const msg = (e as { message?: string })?.message;
       setError(
-        msg === "manager_only"
-          ? "관리자만 할 수 있어요."
-          : "담당자를 바꾸지 못했어요. 아무것도 바뀌지 않았으니 다시 시도해 주세요.",
+        msg === "manager_only" ? t("err_managerOnly") : t("tr_err"),
       );
       setSaving(false);
     }
@@ -62,17 +62,17 @@ export default function TransferDialog({
     <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
       <div
         role="dialog"
-        aria-label="담당자 변경"
+        aria-label={t("tr_title")}
         className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-5 sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="text-lg font-bold text-navy-900">담당자 변경</h2>
+        <h2 className="text-lg font-bold text-navy-900">{t("tr_title")}</h2>
         <p className="mt-1 text-sm text-slate-500">
-          <b className="text-slate-700">{from.name}</b>의 고객사 중 넘길 곳을 고르세요. 일부만 고르면 나눠서 넘길 수 있어요.
+          <Tx k="tr_intro" vars={{ name: <b className="text-slate-700">{from.name}</b> }} />
         </p>
 
         {companies.length === 0 ? (
-          <p className="mt-4 rounded-lg bg-navy-50 p-4 text-center text-sm text-slate-500">넘길 고객사가 없어요.</p>
+          <p className="mt-4 rounded-lg bg-navy-50 p-4 text-center text-sm text-slate-500">{t("tr_none")}</p>
         ) : (
           <ul className="mt-4 divide-y divide-navy-50 rounded-lg border border-navy-100">
             {companies.map((c) => (
@@ -95,11 +95,11 @@ export default function TransferDialog({
 
         {receivers.length === 0 && (
           <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-            받을 수 있는 직원이 없어요. 초대 코드로 직원을 먼저 초대해 주세요.
+            {t("tr_noReceiver")}
           </p>
         )}
         <label className="mt-4 flex items-center gap-2 text-sm">
-          <span className="shrink-0 text-slate-500">받을 직원</span>
+          <span className="shrink-0 text-slate-500">{t("tr_to")}</span>
           <select
             value={toId ?? ""}
             onChange={(e) => setToId(e.target.value)}
@@ -115,21 +115,21 @@ export default function TransferDialog({
 
         {checked.length > 0 && toName && (
           <p className="mt-3 rounded-lg bg-navy-50 p-3 text-sm text-navy-700">
-            고객사 {checked.length}곳의 기록과 다음 할 일이 그대로 <b>{toName}</b>에게 넘어갑니다.
+            <Tx k="tr_preview" vars={{ n: checked.length, name: <b>{toName}</b> }} />
           </p>
         )}
         {error && <p className="mt-3 text-sm text-rose-700">{error}</p>}
 
         <div className="mt-4 flex gap-2">
           <button onClick={onClose} className="flex-1 rounded-lg border border-navy-100 py-2.5 text-sm text-slate-600">
-            취소
+            {t("cancel")}
           </button>
           <button
             onClick={submit}
             disabled={saving || companies.length === 0}
             className="flex-1 rounded-lg bg-navy-700 py-2.5 text-sm font-semibold text-white hover:bg-navy-900 disabled:opacity-50"
           >
-            {saving ? "넘기는 중…" : "넘기기"}
+            {saving ? t("tr_busy") : t("tr_btn")}
           </button>
         </div>
       </div>

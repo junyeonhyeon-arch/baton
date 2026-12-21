@@ -10,11 +10,17 @@ import { fetchActivities, fetchCompany } from "@/lib/data";
 //   로그인 확인을 API 키 확인보다 먼저 해서, 로그인하지 않은 요청은 항상 거절합니다.
 
 const SYSTEM = `당신은 해외 지사화 사업의 고객사 인수인계를 돕는 도우미입니다.
-고객사 정보와 상담 기록을 읽고, 새 담당자가 30초 안에 상황을 파악하도록 한국어로 정확히 3줄을 씁니다.
+고객사 정보와 상담 기록을 읽고, 새 담당자가 30초 안에 상황을 파악하도록 정확히 3줄을 씁니다. 답의 언어는 요청 끝에 적힌 언어를 따릅니다.
 1줄: 지금까지의 진행 상황 (어디까지 왔는지)
 2줄: 바이어나 고객사의 반응, 주의할 점
 3줄: 새 담당자가 가장 먼저 할 일
-각 줄은 "- "로 시작하고 40자 안팎으로 짧게 씁니다. 기록에 없는 사실은 지어내지 말고, 모르면 "기록 없음"이라고 씁니다. 3줄 외에는 아무것도 쓰지 않습니다.`;
+각 줄은 "- "로 시작하고 40자 안팎으로 짧게 씁니다. 기록에 없는 사실은 지어내지 말고, 모르면 그 언어로 "기록 없음"이라고 씁니다. 3줄 외에는 아무것도 쓰지 않습니다.`;
+
+// 화면 언어 (PRD-auth N4): 고른 언어로 요약을 받습니다. 목록에 없는 값은 한국어로.
+const SUMMARY_LANG: Record<string, string> = {
+  ko: "한국어", en: "English", zh: "简体中文", ja: "日本語", vi: "Tiếng Việt", id: "Bahasa Indonesia", th: "ภาษาไทย",
+  es: "Español", pt: "Português (Brasil)", fr: "Français", de: "Deutsch", ru: "Русский", ar: "العربية",
+};
 
 // 요청한 사람의 로그인 토큰으로만 데이터베이스를 읽는 클라이언트를 만듭니다 (공개용 키 + 사용자 토큰)
 async function clientFor(request: Request) {
@@ -35,9 +41,11 @@ export async function POST(request: Request) {
   if (!db) return Response.json({ ok: false, reason: "not_signed_in" }, { status: 401 });
 
   let companyId: number;
+  let language = SUMMARY_LANG.ko;
   try {
-    const body = (await request.json()) as { companyId?: unknown };
+    const body = (await request.json()) as { companyId?: unknown; lang?: unknown };
     companyId = Number(body.companyId);
+    if (typeof body.lang === "string" && body.lang in SUMMARY_LANG) language = SUMMARY_LANG[body.lang];
     if (!Number.isInteger(companyId) || companyId <= 0) throw new Error("bad id");
   } catch {
     return Response.json({ ok: false, reason: "bad_request" }, { status: 400 });
@@ -60,7 +68,9 @@ export async function POST(request: Request) {
 주의점: ${company.caution || "없음"}
 
 상담 기록 (오래된 순):
-${timeline}`;
+${timeline}
+
+답의 언어: ${language}`;
 
     const client = new Anthropic({ timeout: 25_000, maxRetries: 1 });
     const response = await client.beta.messages.create({
