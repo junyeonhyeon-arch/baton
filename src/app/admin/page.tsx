@@ -121,7 +121,7 @@ export default function AdminPage() {
         {risky.length === 0 ? (
           <Empty>위험 고객사가 없어요.</Empty>
         ) : (
-          <ul className="grid gap-3 md:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {risky.map((c) => (
               <li key={c.id}>
                 <CompanyCard company={c} />

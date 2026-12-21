@@ -93,7 +93,7 @@ export default function TransferDialog({
           <select
             value={toId ?? ""}
             onChange={(e) => setToId(Number(e.target.value))}
-            className="flex-1 rounded-lg border border-navy-100 bg-white px-2 py-2"
+            className="flex-1 rounded-lg border border-navy-100 bg-white px-2 py-2 text-base sm:text-sm"
           >
             {receivers.map((r) => (
               <option key={r.id} value={r.id}>

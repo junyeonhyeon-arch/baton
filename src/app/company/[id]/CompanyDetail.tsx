@@ -159,7 +159,7 @@ function ActivityForm({ company, authorId, onSaved }: { company: Company; author
         value={content}
         onChange={(e) => setContent(e.target.value)}
         placeholder="예: 바이어와 통화, 피드백 받음. 견적 요청"
-        className="mt-2 h-20 w-full rounded-lg border border-navy-100 p-2 text-sm focus:border-navy-600 focus:outline-none"
+        className="mt-2 h-20 w-full rounded-lg border border-navy-100 p-2 text-base sm:text-sm focus:border-navy-600 focus:outline-none"
       />
       <div className="mt-2 grid gap-2 sm:grid-cols-[auto_1fr]">
         <label className="flex items-center gap-2 text-sm">
@@ -167,7 +167,7 @@ function ActivityForm({ company, authorId, onSaved }: { company: Company; author
           <select
             value={stage}
             onChange={(e) => setStage(e.target.value as Stage)}
-            className="rounded-lg border border-navy-100 bg-white px-2 py-1.5"
+            className="rounded-lg border border-navy-100 bg-white px-2 py-1.5 text-base sm:text-sm"
           >
             {STAGES.map((s) => (
               <option key={s}>{s}</option>
@@ -178,7 +178,7 @@ function ActivityForm({ company, authorId, onSaved }: { company: Company; author
           value={nextAction}
           onChange={(e) => setNextAction(e.target.value)}
           placeholder="다음 할 일 (예: 3일 뒤 견적서 발송)"
-          className="rounded-lg border border-navy-100 px-2 py-1.5 text-sm focus:border-navy-600 focus:outline-none"
+          className="rounded-lg border border-navy-100 px-2 py-1.5 text-base sm:text-sm focus:border-navy-600 focus:outline-none"
         />
       </div>
       <button

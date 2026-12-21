@@ -44,7 +44,7 @@ export default function MyCompaniesPage() {
       {mine.length === 0 ? (
         <Empty>아직 맡은 고객사가 없어요. 관리자에게 배정을 요청하세요.</Empty>
       ) : (
-        <ul className="grid gap-3 md:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {mine.map((c) => (
             <li key={c.id}>
               <CompanyCard company={c} />

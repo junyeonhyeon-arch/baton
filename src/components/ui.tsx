@@ -35,9 +35,8 @@ export function CompanyCard({ company }: { company: Company }) {
           <StageBadge stage={company.stage} />
           {company.isNewHandover && <NewBadge />}
         </div>
-        <p className="mt-0.5 truncate text-sm text-slate-500">
-          {company.product} · 다음 할 일: {company.nextAction || "없음"}
-        </p>
+        <p className="mt-0.5 truncate text-xs text-slate-400">{company.product}</p>
+        <p className="mt-0.5 line-clamp-2 text-sm text-slate-600">→ {company.nextAction || "다음 할 일 없음"}</p>
       </div>
       <span className="shrink-0 text-xs text-slate-400">{company.daysAgo === 0 ? "오늘" : `${company.daysAgo}일 전`}</span>
     </Link>
