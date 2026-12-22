@@ -8,21 +8,27 @@ import { SignalDot, StageBadge } from "./ui";
 // 담당자 변경 + 재배정 팝업 (PRD F5)
 // 처음에는 모든 고객사가 체크되어 있어 '담당자 변경'(전부 넘기기)이 되고,
 // 일부만 체크하면 '재배정'(나눠 넘기기)이 됩니다.
+export const OVERLOAD = 6; // 과부하 기준선 (PRD F5)
+
 export default function TransferDialog({
   from,
   companies,
   staff,
+  ownedCount,
+  initialChecked,
   onClose,
   onDone,
 }: {
   from: Staff;
   companies: Company[];
   staff: Staff[];
+  ownedCount: (staffId: number) => number; // 받을 직원이 지금 맡은 고객사 수
+  initialChecked?: number[]; // 위험 고객사 카드에서 열면 그 고객사만 체크
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
   const receivers = staff.filter((s) => s.role === "staff" && s.id !== from.id && s.status === "active");
-  const [checked, setChecked] = useState<number[]>(companies.map((c) => c.id));
+  const [checked, setChecked] = useState<number[]>(initialChecked ?? companies.map((c) => c.id));
   const [toId, setToId] = useState<number | null>(receivers[0]?.id ?? null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -88,20 +94,39 @@ export default function TransferDialog({
           </ul>
         )}
 
-        <label className="mt-4 flex items-center gap-2 text-sm">
-          <span className="shrink-0 text-slate-500">받을 직원</span>
-          <select
-            value={toId ?? ""}
-            onChange={(e) => setToId(Number(e.target.value))}
-            className="flex-1 rounded-lg border border-navy-100 bg-white px-2 py-2 text-base sm:text-sm"
-          >
-            {receivers.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <fieldset className="mt-4">
+          <legend className="text-sm text-slate-500">받을 직원</legend>
+          <div className="mt-1.5 grid gap-2">
+            {receivers.map((r) => {
+              const now = ownedCount(r.id);
+              const after = now + checked.length;
+              const over = after > OVERLOAD;
+              const selected = r.id === toId;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setToId(r.id)}
+                  aria-pressed={selected}
+                  className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-start text-sm ${
+                    selected ? "border-navy-700 bg-navy-50 ring-1 ring-navy-700" : "border-navy-100 bg-white hover:border-navy-600"
+                  }`}
+                >
+                  <span className="font-medium text-navy-900">{r.name}</span>
+                  <span className={`whitespace-nowrap text-xs ${over ? "font-semibold text-rose-600" : "text-slate-500"}`}>
+                    지금 {now}곳 → 넘기면 {after}곳
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+        {toName && toId !== null && ownedCount(toId) + checked.length > OVERLOAD && (
+          <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm font-medium text-rose-700">
+            ⚠ {toName} 님이 {ownedCount(toId) + checked.length}곳을 맡게 되어 과부하 기준({OVERLOAD}곳)을 넘어요. 일부를 다른 직원에게 나눠
+            주는 것을 권해요.
+          </p>
+        )}
 
         {checked.length > 0 && toName && (
           <p className="mt-3 rounded-lg bg-navy-50 p-3 text-sm text-navy-700">

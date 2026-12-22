@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { addActivity, fetchActivities, fetchCompany, fetchStaff } from "@/lib/data";
 import { isOffline } from "@/lib/supabase";
 import { useLoad } from "@/lib/useLoad";
 import { useCurrentUserId } from "@/lib/currentUser";
 import { STAGES, type Activity, type Company, type Stage } from "@/lib/types";
+import { ruleSummary } from "@/lib/summary";
 import { ErrorBox, HandoverBadge, Loading, NeedUser, SignalDot, StageBadge } from "@/components/ui";
 
 // 화면 ③ 고객사 상세 본문 (클라이언트). useParams 때문에 page.tsx에서 Suspense로 감쌉니다.
@@ -76,7 +77,7 @@ export default function CompanyDetail() {
         </dl>
       </section>
 
-      <AiSummary key={activities.length} companyId={company.id} activities={activities} nameOf={nameOf} />
+      <AiSummary key={activities.length} company={company} activities={activities} />
 
       <ActivityForm company={company} authorId={userId} onSaved={reload} />
 
@@ -125,6 +126,13 @@ function formatDate(iso: string) {
 
 // 기록 추가 폼 (F3)
 function ActivityForm({ company, authorId, onSaved }: { company: Company; authorId: number; onSaved: () => void }) {
+  // 위험 고객사 카드의 '기록 보기'(#record)로 들어오면 기록 칸으로 이동해 바로 쓸 수 있게 합니다
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (window.location.hash !== "#record") return;
+    document.getElementById("record")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    textRef.current?.focus({ preventScroll: true });
+  }, []);
   const [content, setContent] = useState("");
   const [stage, setStage] = useState<Stage>(company.stage);
   const [nextAction, setNextAction] = useState("");
@@ -154,10 +162,11 @@ function ActivityForm({ company, authorId, onSaved }: { company: Company; author
   }
 
   return (
-    <form onSubmit={save} className="mt-5 rounded-xl border border-navy-100 bg-white p-4">
+    <form id="record" onSubmit={save} className="mt-5 scroll-mt-20 rounded-xl border border-navy-100 bg-white p-4">
       <h2 className="text-sm font-semibold text-navy-900">기록 남기기</h2>
       {isOffline && <p className="mt-1 text-xs text-amber-700">오프라인 모드에서는 저장되지 않아요.</p>}
       <textarea
+        ref={textRef}
         value={content}
         onChange={(e) => setContent(e.target.value)}
         placeholder="예: 바이어와 통화, 피드백 받음. 견적 요청"
@@ -195,24 +204,16 @@ function ActivityForm({ company, authorId, onSaved }: { company: Company; author
   );
 }
 
-// N1 3줄 요약: AI 요약을 먼저 시도하고, 키가 없거나 실패하면 최근 기록 3개로 대신 보여 줍니다.
-function AiSummary({
-  companyId,
-  activities,
-  nameOf,
-}: {
-  companyId: number;
-  activities: Activity[];
-  nameOf: (id: number | null) => string;
-}) {
+// N1 3줄 요약: AI 요약을 먼저 시도하고, 키가 없거나 실패하면 규칙 기반 요약(lib/summary.ts)을 보여 줍니다.
+function AiSummary({ company, activities }: { company: Company; activities: Activity[] }) {
+  const companyId = company.id;
   const [state, setState] = useState<
     { kind: "idle" } | { kind: "loading" } | { kind: "ai"; lines: string[] } | { kind: "rule"; lines: string[] }
   >({ kind: "idle" });
 
   if (activities.length === 0) return null;
 
-  const ruleLines = () =>
-    activities.slice(0, 3).map((a) => `${formatDate(a.createdAt)} ${nameOf(a.authorId)}: ${a.content}`);
+  const ruleLines = () => ruleSummary(company, activities);
 
   async function run() {
     setState({ kind: "loading" });
@@ -255,7 +256,7 @@ function AiSummary({
           <p className="mt-2 text-xs text-slate-400">
             {state.kind === "ai"
               ? "AI가 기록을 읽고 만든 요약이에요. 원문은 아래 타임라인에서 확인하세요."
-              : "AI 요약을 쓸 수 없어 최근 기록 3개를 보여 드려요."}
+              : "AI 요약을 쓸 수 없어 기록에서 규칙으로 뽑은 요약을 보여 드려요. 원문은 아래 타임라인에서 확인하세요."}
           </p>
         </>
       )}

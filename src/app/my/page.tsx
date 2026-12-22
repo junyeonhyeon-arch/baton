@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { clearFlash, peekFlash } from "@/lib/flash";
 import { fetchCompanies, fetchStaff } from "@/lib/data";
 import { useLoad } from "@/lib/useLoad";
 import { useCurrentUserId } from "@/lib/currentUser";
@@ -18,6 +19,11 @@ export default function MyCompaniesPage() {
   const [query, setQuery] = useState("");
   const [signal, setSignal] = useState<Signal | null>(null);
   const [stage, setStage] = useState<Stage | "">("");
+  // /admin에서 돌려보내졌을 때의 안내 (한 번만 보여 줌)
+  const [flash, setFlashText] = useState<string | null>(() => peekFlash());
+  useEffect(() => {
+    if (flash) clearFlash();
+  }, [flash]);
 
   if (userId === null) return <NeedUser />;
   if (loading) return <Loading />;
@@ -47,6 +53,14 @@ export default function MyCompaniesPage() {
 
   return (
     <div>
+      {flash && (
+        <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          <span>🔒 {flash}</span>
+          <button onClick={() => setFlashText(null)} className="shrink-0 text-amber-700" aria-label="안내 닫기">
+            ✕
+          </button>
+        </div>
+      )}
       <PageTitle title={`${user.name} 님의 고객사 ${mine.length}곳`} sub="급한 고객사(빨강)부터 보여 드려요" />
       {mine.length === 0 ? (
         <Empty>아직 맡은 고객사가 없어요. 관리자에게 배정을 요청하세요.</Empty>
