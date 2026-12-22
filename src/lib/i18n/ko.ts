@@ -247,6 +247,33 @@ export const ko = {
   nt_copied: "복사했어요",
   nt_copyErr: "복사하지 못했어요. 글을 직접 선택해 복사해 주세요.",
   nt_dataNote: "기록에 적힌 내용(다음 할 일 등)은 적힌 언어 그대로 들어가요.",
+
+  // 10단계 (N8·N9)
+  info_tz: "바이어 시간대",
+  info_tzNone: "선택 안 함",
+  clk_title: "지금 시각",
+  clk_local: "현지 {city}",
+  clk_korea: "한국",
+  clk_open: "업무 시간",
+  clk_closed: "업무 시간 아님",
+  clk_weekend: "주말",
+  clk_hint: "평일 9~18시 기준 · 공휴일 미반영",
+  rep_title: "지원 실적",
+  rep_this: "이번 달",
+  rep_last: "지난 달",
+  rep_records: "상담 기록",
+  rep_companies: "기록한 고객사",
+  rep_up: "단계가 오른 고객사",
+  rep_contracts: "새 계약",
+  rep_handovers: "담당자가 바뀐 고객사",
+  rep_overdue: "지금 마감 지난 할 일",
+  rep_byStaff: "직원별 기록 수",
+  rep_copy: "보고용 문장 복사",
+  rep_copied: "복사했어요",
+  rep_copyErr: "복사하지 못했어요",
+  rep_empty: "이 기간에는 기록이 없어요.",
+  rep_note: "이미 남긴 기록에서 자동으로 셉니다. 새로 입력할 것은 없어요.",
+  rep_text: "{month} {team} 지원 실적: 상담 기록 {records}건(고객사 {companies}곳), 단계가 오른 고객사 {up}곳, 새 계약 {contracts}곳, 담당자가 바뀐 고객사 {handovers}곳. 현재 마감이 지난 할 일 {overdue}건.",
 };
 
 export type MsgKey = keyof typeof ko;

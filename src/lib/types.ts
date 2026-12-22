@@ -31,6 +31,7 @@ export type Company = {
   certStatus: string;
   contactPref: string;
   buyerLanguage: string;
+  buyerTimezone: string; // 바이어 시간대, 예: Asia/Ho_Chi_Minh (N8)
 };
 
 export type Activity = {

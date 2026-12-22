@@ -21,6 +21,7 @@ type CompanyRow = {
   cert_status: string;
   contact_pref: string;
   buyer_language: string;
+  buyer_timezone: string;
 };
 
 type ActivityRow = {
@@ -68,6 +69,7 @@ function toCompany(r: CompanyRow): Company {
     certStatus: r.cert_status ?? "",
     contactPref: r.contact_pref ?? "",
     buyerLanguage: r.buyer_language ?? "",
+    buyerTimezone: r.buyer_timezone ?? "",
   };
 }
 
@@ -141,7 +143,7 @@ export async function addActivity(input: {
 // 고객사 핵심 정보 고치기 (N6). 담당 직원 또는 팀 관리자만 (DB 함수가 확인)
 export async function updateCompanyInfo(
   companyId: number,
-  info: { buyerContact: string; certStatus: string; contactPref: string; buyerLanguage: string },
+  info: { buyerContact: string; certStatus: string; contactPref: string; buyerLanguage: string; buyerTimezone: string },
 ): Promise<void> {
   const { error } = await db().rpc("update_company_info", {
     p_company_id: companyId,
@@ -149,6 +151,7 @@ export async function updateCompanyInfo(
     p_cert_status: info.certStatus,
     p_contact_pref: info.contactPref,
     p_buyer_language: info.buyerLanguage,
+    p_buyer_timezone: info.buyerTimezone,
   });
   if (error) throw error;
 }
@@ -217,4 +220,30 @@ export async function seedTeamSample(replace: boolean): Promise<number> {
   const { data, error } = await db().rpc("seed_team_sample", { p_replace: replace });
   if (error) throw error;
   return data as number;
+}
+
+// N9 월간 실적 집계용: 우리 팀 기록과 담당자 변경 기록 전체 (RLS가 우리 팀 것만 돌려줌).
+// 시제품 규모(팀당 수십~수백 건)라 한 번에 읽어서 화면에서 셉니다.
+export type ReportActivity = { companyId: number; authorId: string; stage: Stage; createdAt: string };
+export type ReportHandover = { createdAt: string; companyCount: number };
+
+export async function fetchReportData(): Promise<{ activities: ReportActivity[]; handovers: ReportHandover[] }> {
+  const [a, h] = await Promise.all([
+    db().from("activities").select("company_id, author_id, stage_after, created_at").order("created_at"),
+    db().from("handovers").select("created_at, company_count").order("created_at"),
+  ]);
+  if (a.error) throw a.error;
+  if (h.error) throw h.error;
+  return {
+    activities: (a.data as { company_id: number; author_id: string; stage_after: Stage; created_at: string }[]).map((r) => ({
+      companyId: r.company_id,
+      authorId: r.author_id,
+      stage: r.stage_after,
+      createdAt: r.created_at,
+    })),
+    handovers: (h.data as { created_at: string; company_count: number }[]).map((r) => ({
+      createdAt: r.created_at,
+      companyCount: r.company_count,
+    })),
+  };
 }

@@ -9,6 +9,7 @@ import { CompanyCard, Empty, ErrorBox, Loading, PageTitle } from "@/components/u
 import TransferDialog from "@/components/TransferDialog";
 import TeamPanel from "@/components/TeamPanel";
 import AddCompanyDialog from "@/components/AddCompanyDialog";
+import MonthlyReport from "@/components/MonthlyReport";
 import { useT } from "@/lib/i18n";
 
 const OVERLOAD = 6; // 과부하 기준선 (PRD F5)
@@ -239,6 +240,8 @@ export default function AdminPage() {
           </ul>
         )}
       </section>
+
+      <MonthlyReport teamName={user.teamName} staff={data.staff} companies={companies} />
 
       <div className="mt-6">{teamPanel}</div>
 

@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { addActivity, fetchActivities, fetchCompany, fetchStaff, updateCompanyInfo } from "@/lib/data";
 import { buildNotice, type NoticeLang } from "@/lib/notice";
+import { KOREA_TZ, TIMEZONES, clockIn, tzLabel, type Clock } from "@/lib/timezones";
 import { useLoad } from "@/lib/useLoad";
 import { useMe } from "@/lib/me";
 import { supabase } from "@/lib/supabase";
@@ -263,11 +264,12 @@ type InfoKey = (typeof INFO_FIELDS)[number]["key"];
 
 function InfoCard({ company, canEdit, onSaved }: { company: Company; canEdit: boolean; onSaved: () => void }) {
   const t = useT();
-  const initial = (): Record<InfoKey, string> => ({
+  const initial = (): Record<InfoKey | "buyerTimezone", string> => ({
     buyerContact: company.buyerContact,
     certStatus: company.certStatus,
     contactPref: company.contactPref,
     buyerLanguage: company.buyerLanguage,
+    buyerTimezone: company.buyerTimezone,
   });
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(initial);
@@ -327,6 +329,25 @@ function InfoCard({ company, canEdit, onSaved }: { company: Company; canEdit: bo
               />
             </label>
           ))}
+          <label className="block text-sm">
+            <span className="text-slate-500">{t("info_tz")}</span>
+            <select
+              value={form.buyerTimezone}
+              onChange={(e) => setForm({ ...form, buyerTimezone: e.target.value })}
+              className="mt-1 w-full rounded-lg border border-navy-100 bg-white px-2 py-1.5 text-base sm:text-sm"
+            >
+              <option value="">{t("info_tzNone")}</option>
+              {/* 목록에 없는 값이 저장돼 있으면 그대로 보여 줌 */}
+              {form.buyerTimezone && !(TIMEZONES as readonly string[]).includes(form.buyerTimezone) && (
+                <option value={form.buyerTimezone}>{tzLabel(form.buyerTimezone)}</option>
+              )}
+              {TIMEZONES.map((tz) => (
+                <option key={tz} value={tz}>
+                  {tzLabel(tz)}
+                </option>
+              ))}
+            </select>
+          </label>
           <div className="flex gap-2">
             <button
               type="button"
@@ -354,8 +375,47 @@ function InfoCard({ company, canEdit, onSaved }: { company: Company; canEdit: bo
           ))}
         </dl>
       )}
+      {!editing && company.buyerTimezone && <BuyerClock tz={company.buyerTimezone} />}
       {message && <p className={`mt-2 text-center text-sm ${message.ok ? "text-emerald-700" : "text-rose-700"}`}>{message.text}</p>}
     </section>
+  );
+}
+
+// N8 바이어 현지·한국 시각과 업무 시간 (30초마다 갱신)
+function BuyerClock({ tz }: { tz: string }) {
+  const t = useT();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  const local = clockIn(tz, t.locale, now);
+  const korea = clockIn(KOREA_TZ, t.locale, now);
+  return (
+    <div className="mt-3 rounded-lg bg-navy-50 p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className="text-xs font-semibold text-navy-700">{t("clk_title")}</span>
+        <span className="text-xs text-slate-400">{t("clk_hint")}</span>
+      </div>
+      <div className="mt-1.5 grid gap-1.5 sm:grid-cols-2">
+        <ClockLine label={t("clk_local", { city: tzLabel(tz, now) })} clock={local} />
+        <ClockLine label={t("clk_korea")} clock={korea} />
+      </div>
+    </div>
+  );
+}
+
+function ClockLine({ label, clock }: { label: string; clock: Clock }) {
+  const t = useT();
+  const tone =
+    clock.state === "open" ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600";
+  const text = clock.state === "open" ? t("clk_open") : clock.state === "weekend" ? t("clk_weekend") : t("clk_closed");
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-slate-500">{label}</span>
+      <b className="text-navy-900">{clock.time}</b>
+      <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{text}</span>
+    </div>
   );
 }
 
